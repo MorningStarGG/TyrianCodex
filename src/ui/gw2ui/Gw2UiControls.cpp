@@ -1,8 +1,9 @@
 // Gw2Ui :: GW2-skinned controls -- checkbox, buttons, textboxes, dropdown, context menus, sliders.
 #include "ui/Gw2Ui.h"
 #include "ui/gw2ui/Gw2UiInternal.h"
-#include "ui/InputProbe.h"   // opt-in keyboard diagnostic; text boxes report their queue/ActiveId state
+#include "ui/InputProbe.h" // opt-in keyboard diagnostic; text boxes report their queue/ActiveId state
 #include "Shared.h"
+#include "app/InputRouter.h"
 #include "render/glyphs/Glyphs.h"
 #include "util/Textures.h"
 #include "ui/Effect.h"
@@ -148,15 +149,15 @@ namespace
     struct ProbedInputText
     {
         const char *label = nullptr;
-        ImGuiID     id = 0;
-        bool        active = false;
-        int         queue = 0;
+        ImGuiID id = 0;
+        bool active = false;
+        int queue = 0;
 
         explicit ProbedInputText(const char *l) : label(l)
         {
             if (!InputProbe::Enabled())
                 return;
-            id = ImGui::GetID(l);   // same ID stack the InputText below will hash against
+            id = ImGui::GetID(l); // same ID stack the InputText below will hash against
             const ImGuiContext *g = ImGui::GetCurrentContext();
             active = g && g->ActiveId == id;
             queue = ImGui::GetIO().InputQueueCharacters.Size;
@@ -203,7 +204,8 @@ namespace
             if (st.ID == fieldId && st.CurLenW > 0)
             {
                 int a = st.Stb.select_start, b = st.Stb.select_end;
-                if (a > b) std::swap(a, b);
+                if (a > b)
+                    std::swap(a, b);
                 a = std::clamp(a, 0, st.CurLenW);
                 b = std::clamp(b, 0, st.CurLenW);
                 if (a < b)
@@ -228,15 +230,21 @@ namespace
         std::snprintf(menuId, sizeof(menuId), "%s_ctx", id);
         const ImGuiID fieldId = ImGui::GetID(id);
 
-        enum { kCut = 1, kCopy, kPaste, kSelectAll };
+        enum
+        {
+            kCut = 1,
+            kCopy,
+            kPaste,
+            kSelectAll
+        };
         std::vector<Gw2Ui::MenuNode> nodes;
         if (!secret)
         {
-            nodes.push_back({ "Cut", kCut });
-            nodes.push_back({ "Copy", kCopy });
+            nodes.push_back({"Cut", kCut});
+            nodes.push_back({"Copy", kCopy});
         }
-        nodes.push_back({ "Paste", kPaste });
-        nodes.push_back({ "Select all", kSelectAll });
+        nodes.push_back({"Paste", kPaste});
+        nodes.push_back({"Select all", kSelectAll});
 
         switch (Gw2Ui::ContextMenuTree(menuId, nodes, openNow))
         {
@@ -252,7 +260,8 @@ namespace
             // Hand the buffer back before editing it: an ACTIVE InputText owns its own copy and would overwrite
             // whatever we wrote. Dropping focus first makes the write stick (the field re-reads buf next frame).
             ImGui::ClearActiveID();
-            if (buf && bufSize) buf[0] = '\0';
+            if (buf && bufSize)
+                buf[0] = '\0';
             return true;
         }
         case kPaste:
@@ -267,7 +276,8 @@ namespace
             }
             return false;
         }
-        default: return false;
+        default:
+            return false;
         }
     }
 
@@ -327,49 +337,49 @@ bool Gw2Ui::Checkbox(const char *label, bool *v)
 
 namespace
 {
-constexpr float kActionLabelSize = 16.f;
-constexpr float kActionPadding = 8.f;
-constexpr float kActionHeight = 26.f;
+    constexpr float kActionLabelSize = 16.f;
+    constexpr float kActionPadding = 8.f;
+    constexpr float kActionHeight = 26.f;
 
-Gw2Ui::ActionButtonResult ActionButtonFrameImpl(const char *id, ImVec2 size, Gw2Ui::ActionButtonVariant variant,
-                                                bool disabled, const char *tooltip, ControlSizeMode sizeMode)
-{
-    const float sc = Gw2Ui::GlobalScale();
-    size.x = ResolveControlWidth(size.x, sc, sizeMode);
-    size.y = ResolveControlHeight(size.y, sc, kActionHeight, sizeMode);
-
-    const ImVec2 p = ImGui::GetCursorScreenPos();
-    const bool rawClicked = ImGui::InvisibleButton(id, size);
-    const bool hovered = ImGui::IsItemHovered();
-    const bool held = !disabled && ImGui::IsItemActive();
-    const ImVec2 b(p.x + size.x, p.y + size.y);
-    const ActionButtonPalette pal = ActionPalette(variant);
-
-    const bool lit = !disabled && (hovered || held);
-    ImDrawList *dl = ImGui::GetWindowDrawList();
-    const ImU32 bg = disabled ? IM_COL32(8, 8, 7, 118) : (held ? pal.bgHeld : (hovered ? pal.bgHover : pal.bgIdle));
-    const ImU32 br = disabled ? IM_COL32(86, 76, 58, 105) : (lit ? pal.borderHover : pal.borderIdle);
-    const float rounding = 3.f * sc;
-
-    dl->AddRectFilled(p, b, StyleColor(bg), rounding);
-
-    if (!disabled)
+    Gw2Ui::ActionButtonResult ActionButtonFrameImpl(const char *id, ImVec2 size, Gw2Ui::ActionButtonVariant variant,
+                                                    bool disabled, const char *tooltip, ControlSizeMode sizeMode)
     {
-        const float topH = std::max(7.f, size.y * 0.48f);
-        dl->AddRectFilledMultiColor(p, ImVec2(b.x, p.y + topH),
-                                    StyleColor(pal.sheen), StyleColor(pal.sheen),
-                                    IM_COL32(255, 255, 255, 0), IM_COL32(255, 255, 255, 0));
+        const float sc = Gw2Ui::GlobalScale();
+        size.x = ResolveControlWidth(size.x, sc, sizeMode);
+        size.y = ResolveControlHeight(size.y, sc, kActionHeight, sizeMode);
+
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        const bool rawClicked = ImGui::InvisibleButton(id, size);
+        const bool hovered = ImGui::IsItemHovered();
+        const bool held = !disabled && ImGui::IsItemActive();
+        const ImVec2 b(p.x + size.x, p.y + size.y);
+        const ActionButtonPalette pal = ActionPalette(variant);
+
+        const bool lit = !disabled && (hovered || held);
+        ImDrawList *dl = ImGui::GetWindowDrawList();
+        const ImU32 bg = disabled ? IM_COL32(8, 8, 7, 118) : (held ? pal.bgHeld : (hovered ? pal.bgHover : pal.bgIdle));
+        const ImU32 br = disabled ? IM_COL32(86, 76, 58, 105) : (lit ? pal.borderHover : pal.borderIdle);
+        const float rounding = 3.f * sc;
+
+        dl->AddRectFilled(p, b, StyleColor(bg), rounding);
+
+        if (!disabled)
+        {
+            const float topH = std::max(7.f, size.y * 0.48f);
+            dl->AddRectFilledMultiColor(p, ImVec2(b.x, p.y + topH),
+                                        StyleColor(pal.sheen), StyleColor(pal.sheen),
+                                        IM_COL32(255, 255, 255, 0), IM_COL32(255, 255, 255, 0));
+        }
+
+        dl->AddRect(p, b, StyleColor(br), rounding, 0, held ? 1.55f : (hovered && !disabled ? 1.35f : 1.f));
+        dl->AddRect(ImVec2(p.x + sc, p.y + sc), ImVec2(b.x - sc, b.y - sc),
+                    StyleColor(disabled ? IM_COL32(255, 230, 170, 7) : pal.inner), std::max(0.f, rounding - sc), 0, sc);
+
+        if (hovered && tooltip && *tooltip)
+            Gw2Ui::Tooltip(tooltip);
+
+        return Gw2Ui::ActionButtonResult{rawClicked && !disabled, hovered, held, p, b};
     }
-
-    dl->AddRect(p, b, StyleColor(br), rounding, 0, held ? 1.55f : (hovered && !disabled ? 1.35f : 1.f));
-    dl->AddRect(ImVec2(p.x + sc, p.y + sc), ImVec2(b.x - sc, b.y - sc),
-                StyleColor(disabled ? IM_COL32(255, 230, 170, 7) : pal.inner), std::max(0.f, rounding - sc), 0, sc);
-
-    if (hovered && tooltip && *tooltip)
-        Gw2Ui::Tooltip(tooltip);
-
-    return Gw2Ui::ActionButtonResult{rawClicked && !disabled, hovered, held, p, b};
-}
 }
 
 // A GW2-styled action-button frame (per-variant background / hover / press art + optional disabled dim +
@@ -419,61 +429,61 @@ ImVec2 Gw2Ui::ActionButtonSize(const char *label)
     PushTextScale(1.f);
     const float width = MeasureWidth(label, kActionLabelSize) + 2.f * kActionPadding * GlobalScale();
     PopTextScale();
-    return ImVec2(width, kActionHeight * GlobalScale());
+    return ImVec2(std::ceil(width), std::ceil(kActionHeight * GlobalScale()));
 }
 
 // GW2 StandardButton: animated 9-frame button-states atlas + 4-edge button-border + black text.
 namespace
 {
-bool ButtonImpl(const char *label, float width, float height, ControlSizeMode sizeMode)
-{
-    const float sc = Gw2Ui::GlobalScale();
-    width = ResolveControlWidth(width, sc, sizeMode);
-    height = ResolveControlHeight(height, sc, 26.f, sizeMode);
-    ImDrawList *dl = ImGui::GetWindowDrawList();
-    const ImVec2 p = ImGui::GetCursorScreenPos();
-    const bool clicked = ImGui::InvisibleButton(label, ImVec2(width, height));
-    const bool hov = ImGui::IsItemHovered();
-
-    // Animate the atlas frame 0..8 over ANIM_FRAME_TIME (0.25s) on hover in / out.
-    static std::unordered_map<ImGuiID, float> s_anim;
-    const ImGuiID animId = ImGui::GetID(label);
-    float &a = s_anim[animId];
-    const float step = ImGui::GetIO().DeltaTime / 0.25f * 8.f;
-    if (hov)
-        a = (a + step < 8.f) ? a + step : 8.f;
-    else
-        a = (a - step > 0.f) ? a - step : 0.f;
-    const int frame = (int)(a + 0.5f);
-    if (a <= 0.f && !hov)
-        s_anim.erase(animId); // drop idle buttons so the anim map can't grow unbounded
-
-    // Background fill: the current frame's cream band. Samples src (frame*350, 0, 350, 20) -- the
-    // TOP 20px of the 3150x76 atlas, which is the tan button fill that brightens tan->white on hover
-    // (frame 0..8); the dark band lower in the source is NOT part of the button. Drawn inset (3,3,W-6,H-5).
-    if (const T bs = File("data\\textures\\ui\\button-states.png"); bs.srv)
+    bool ButtonImpl(const char *label, float width, float height, ControlSizeMode sizeMode)
     {
-        const float vCap = 20.f / 76.f; // only the top 20px band of the 76px source
-        dl->AddImage((ImTextureID)bs.srv, ImVec2(p.x + 3.f * sc, p.y + 3.f * sc), ImVec2(p.x + width - 3.f * sc, p.y + height - 2.f * sc),
-                     ImVec2(frame / 9.f, 0.f), ImVec2((frame + 1) / 9.f, vCap));
-    }
+        const float sc = Gw2Ui::GlobalScale();
+        width = ResolveControlWidth(width, sc, sizeMode);
+        height = ResolveControlHeight(height, sc, 26.f, sizeMode);
+        ImDrawList *dl = ImGui::GetWindowDrawList();
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        const bool clicked = ImGui::InvisibleButton(label, ImVec2(width, height));
+        const bool hov = ImGui::IsItemHovered();
 
-    // Border: 4 edges from the 4x4 button-border texture.
-    if (const T bb = File("data\\textures\\ui\\button-border.png"); bb.srv)
-    {
-        const ImTextureID t = (ImTextureID)bb.srv;
-        const float W = width, H = height, q = 0.25f;
-        dl->AddImage(t, ImVec2(p.x + 2.f * sc, p.y), ImVec2(p.x + W - 3.f * sc, p.y + 4.f * sc), ImVec2(0, 0), ImVec2(q, 1));             // top  src(0,0,1,4)
-        dl->AddImage(t, ImVec2(p.x + W - 4.f * sc, p.y + 2.f * sc), ImVec2(p.x + W, p.y + H - sc), ImVec2(0, q), ImVec2(1, 2 * q)); // right src(0,1,4,1)
-        dl->AddImage(t, ImVec2(p.x + 3.f * sc, p.y + H - 4.f * sc), ImVec2(p.x + W - 3.f * sc, p.y + H), ImVec2(q, 0), ImVec2(2 * q, 1)); // bot  src(1,0,1,4)
-        dl->AddImage(t, ImVec2(p.x, p.y + 2.f * sc), ImVec2(p.x + 4.f * sc, p.y + H - sc), ImVec2(0, 3 * q), ImVec2(1, 4 * q));     // left src(0,3,4,1)
-    }
+        // Animate the atlas frame 0..8 over ANIM_FRAME_TIME (0.25s) on hover in / out.
+        static std::unordered_map<ImGuiID, float> s_anim;
+        const ImGuiID animId = ImGui::GetID(label);
+        float &a = s_anim[animId];
+        const float step = ImGui::GetIO().DeltaTime / 0.25f * 8.f;
+        if (hov)
+            a = (a + step < 8.f) ? a + step : 8.f;
+        else
+            a = (a - step > 0.f) ? a - step : 0.f;
+        const int frame = (int)(a + 0.5f);
+        if (a <= 0.f && !hov)
+            s_anim.erase(animId); // drop idle buttons so the anim map can't grow unbounded
 
-    // StandardButton text: DefaultFont14, black, centered.
-    Gw2Ui::LabelIn(p, ImVec2(p.x + width, p.y + height), label, Gw2Ui::HAlign::Center, Gw2Ui::VAlign::Middle,
-                   IM_COL32(0, 0, 0, 255), false, nullptr, 18.f);
-    return clicked;
-}
+        // Background fill: the current frame's cream band. Samples src (frame*350, 0, 350, 20) -- the
+        // TOP 20px of the 3150x76 atlas, which is the tan button fill that brightens tan->white on hover
+        // (frame 0..8); the dark band lower in the source is NOT part of the button. Drawn inset (3,3,W-6,H-5).
+        if (const T bs = File("data\\textures\\ui\\button-states.png"); bs.srv)
+        {
+            const float vCap = 20.f / 76.f; // only the top 20px band of the 76px source
+            dl->AddImage((ImTextureID)bs.srv, ImVec2(p.x + 3.f * sc, p.y + 3.f * sc), ImVec2(p.x + width - 3.f * sc, p.y + height - 2.f * sc),
+                         ImVec2(frame / 9.f, 0.f), ImVec2((frame + 1) / 9.f, vCap));
+        }
+
+        // Border: 4 edges from the 4x4 button-border texture.
+        if (const T bb = File("data\\textures\\ui\\button-border.png"); bb.srv)
+        {
+            const ImTextureID t = (ImTextureID)bb.srv;
+            const float W = width, H = height, q = 0.25f;
+            dl->AddImage(t, ImVec2(p.x + 2.f * sc, p.y), ImVec2(p.x + W - 3.f * sc, p.y + 4.f * sc), ImVec2(0, 0), ImVec2(q, 1));             // top  src(0,0,1,4)
+            dl->AddImage(t, ImVec2(p.x + W - 4.f * sc, p.y + 2.f * sc), ImVec2(p.x + W, p.y + H - sc), ImVec2(0, q), ImVec2(1, 2 * q));       // right src(0,1,4,1)
+            dl->AddImage(t, ImVec2(p.x + 3.f * sc, p.y + H - 4.f * sc), ImVec2(p.x + W - 3.f * sc, p.y + H), ImVec2(q, 0), ImVec2(2 * q, 1)); // bot  src(1,0,1,4)
+            dl->AddImage(t, ImVec2(p.x, p.y + 2.f * sc), ImVec2(p.x + 4.f * sc, p.y + H - sc), ImVec2(0, 3 * q), ImVec2(1, 4 * q));           // left src(0,3,4,1)
+        }
+
+        // StandardButton text: DefaultFont14, black, centered.
+        Gw2Ui::LabelIn(p, ImVec2(p.x + width, p.y + height), label, Gw2Ui::HAlign::Center, Gw2Ui::VAlign::Middle,
+                       IM_COL32(0, 0, 0, 255), false, nullptr, 18.f);
+        return clicked;
+    }
 }
 
 bool Gw2Ui::Button(const char *label, float width, float height)
@@ -669,125 +679,125 @@ bool Gw2Ui::SearchBox(const char *id, char *buf, size_t bufSize, float width, co
 // GW2 Dropdown: input-box box + dd-arrow + selected text, then a popup list. DefaultFont14 == our 18px (matches the button).
 namespace
 {
-bool DropdownImpl(const char *id, const char *const *items, int itemCount, int *selected, float width,
-                  const int *sectionAt, const char *const *sectionLabel, int sectionCount, float height,
-                  ControlSizeMode sizeMode)
-{
-    const float sc = Gw2Ui::TextScale();
-    const float h = ResolveControlHeight(height, sc, 27.f, sizeMode); // Overridable to match a row
-    const float arrowW = 16.f * sc;
-    constexpr float kFs = 18.f;
-    const ImU32 kText = IM_COL32(239, 240, 239, 255);
-    const ImU32 kChard = IM_COL32(255, 204, 119, 255); // ContentService.Colors.Chardonnay
-
-    // Fit the box (and its popup) to the LONGEST item + arrow + padding so there's never a big black gap to the
-    // right of short names. A positive `width` acts as a MAX (longer content clips); width <= 0 = pure auto-fit.
-    // Central, so EVERY dropdown gets it -- not a per-call-site band-aid.
-    float content = 0.f;
-    for (int i = 0; i < itemCount; ++i)
-        content = std::max(content, Gw2Ui::MeasureWidth(items[i], kFs));
-    content += 36.f * sc; // left pad + gap + arrow + right pad
-    width = (width > 0.f) ? std::min(ResolveControlWidth(width, sc, sizeMode), content) : content;
-    if (width < arrowW + 24.f * sc)
-        width = arrowW + 24.f * sc; // floor: an empty/tiny list still shows the box + arrow
-
-    char pop[128];
-    std::snprintf(pop, sizeof(pop), "%s_ddpop", id); // UNIQUE popup id per dropdown
-
-    ImDrawList *dl = ImGui::GetWindowDrawList();
-    const ImVec2 p = ImGui::GetCursorScreenPos();
-    const bool clicked = ImGui::InvisibleButton(id, ImVec2(width, h));
-    const bool hov = ImGui::IsItemHovered();
-
-    if (const T ib = File("data\\textures\\ui\\input-box.png"); ib.srv)
-        Img3H(dl, ib, p, ImVec2(p.x + width, p.y + h), 2.f);
-
-    const char *arrowFile = (hov || ImGui::IsPopupOpen(pop))
-                                ? "data\\textures\\ui\\dd-arrow-active.png"
-                                : "data\\textures\\ui\\dd-arrow.png";
-    if (const T ar = File(arrowFile); ar.srv)
-        Img(dl, ar, ImVec2(p.x + width - arrowW - 5.f * sc, p.y + (h - 16.f * sc) * 0.5f),
-            ImVec2(p.x + width - 5.f * sc, p.y + (h - 16.f * sc) * 0.5f + 16.f * sc));
-
-    const char *sel = (*selected >= 0 && *selected < itemCount) ? items[*selected] : "";
-    Gw2Ui::LabelIn(ImVec2(p.x + 5.f * sc, p.y), ImVec2(p.x + width - 10.f * sc - arrowW, p.y + h), sel,
-                   Gw2Ui::HAlign::Left, Gw2Ui::VAlign::Middle, kText, false, nullptr, kFs);
-
-    if (clicked)
-        ImGui::OpenPopup(pop);
-
-    int visibleSectionCount = 0;
-    if (sectionAt)
-        for (int s = 0; s < sectionCount; ++s)
-            if (sectionAt[s] >= 0 && sectionAt[s] < itemCount)
-                ++visibleSectionCount;
-
-    const float sectionH = 23.f * sc;
-    const float fullContentH = std::max(h, itemCount * h + visibleSectionCount * sectionH);
-    const float desiredContentH = std::min(fullContentH, h * 10.f + sectionH);
-    const float margin = 8.f * sc;
-    const ImVec2 disp = ImGui::GetIO().DisplaySize;
-    const float belowY = p.y + h - sc;
-    const float spaceBelow = std::max(0.f, disp.y - margin - belowY);
-    const float spaceAbove = std::max(0.f, p.y - margin);
-    const bool openAbove = spaceBelow < desiredContentH && spaceAbove > spaceBelow;
-    const float availableH = openAbove ? spaceAbove : spaceBelow;
-    const float childH = std::min(desiredContentH, std::max(h, availableH));
-    const bool needsScroll = fullContentH > childH + 0.5f;
-    const float childW = width + (needsScroll ? ImGui::GetStyle().ScrollbarSize : 0.f);
-    const float popupX = std::clamp(p.x, margin, std::max(margin, disp.x - margin - childW));
-    const float popupY = openAbove ? std::max(margin, p.y + sc - childH) : belowY;
-
-    bool changed = false;
-    ImGui::SetNextWindowPos(ImVec2(popupX, popupY));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.f, 0.f));
-    ImGui::PushStyleColor(ImGuiCol_PopupBg, IM_COL32(0, 0, 0, 255));
-    if (ImGui::BeginPopup(pop, ImGuiWindowFlags_NoMove))
+    bool DropdownImpl(const char *id, const char *const *items, int itemCount, int *selected, float width,
+                      const int *sectionAt, const char *const *sectionLabel, int sectionCount, float height,
+                      ControlSizeMode sizeMode)
     {
-        const bool popupAppearing = ImGui::IsWindowAppearing();
-        ImGui::BeginChild("##ddscroll", ImVec2(childW, childH), false);
-        ImDrawList *pdl = ImGui::GetWindowDrawList();
+        const float sc = Gw2Ui::TextScale();
+        const float h = ResolveControlHeight(height, sc, 27.f, sizeMode); // Overridable to match a row
+        const float arrowW = 16.f * sc;
+        constexpr float kFs = 18.f;
+        const ImU32 kText = IM_COL32(239, 240, 239, 255);
+        const ImU32 kChard = IM_COL32(255, 204, 119, 255); // ContentService.Colors.Chardonnay
+
+        // Fit the box (and its popup) to the LONGEST item + arrow + padding so there's never a big black gap to the
+        // right of short names. A positive `width` acts as a MAX (longer content clips); width <= 0 = pure auto-fit.
+        // Central, so EVERY dropdown gets it -- not a per-call-site band-aid.
+        float content = 0.f;
         for (int i = 0; i < itemCount; ++i)
-        {
+            content = std::max(content, Gw2Ui::MeasureWidth(items[i], kFs));
+        content += 36.f * sc; // left pad + gap + arrow + right pad
+        width = (width > 0.f) ? std::min(ResolveControlWidth(width, sc, sizeMode), content) : content;
+        if (width < arrowW + 24.f * sc)
+            width = arrowW + 24.f * sc; // floor: an empty/tiny list still shows the box + arrow
+
+        char pop[128];
+        std::snprintf(pop, sizeof(pop), "%s_ddpop", id); // UNIQUE popup id per dropdown
+
+        ImDrawList *dl = ImGui::GetWindowDrawList();
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        const bool clicked = ImGui::InvisibleButton(id, ImVec2(width, h));
+        const bool hov = ImGui::IsItemHovered();
+
+        if (const T ib = File("data\\textures\\ui\\input-box.png"); ib.srv)
+            Img3H(dl, ib, p, ImVec2(p.x + width, p.y + h), 2.f);
+
+        const char *arrowFile = (hov || ImGui::IsPopupOpen(pop))
+                                    ? "data\\textures\\ui\\dd-arrow-active.png"
+                                    : "data\\textures\\ui\\dd-arrow.png";
+        if (const T ar = File(arrowFile); ar.srv)
+            Img(dl, ar, ImVec2(p.x + width - arrowW - 5.f * sc, p.y + (h - 16.f * sc) * 0.5f),
+                ImVec2(p.x + width - 5.f * sc, p.y + (h - 16.f * sc) * 0.5f + 16.f * sc));
+
+        const char *sel = (*selected >= 0 && *selected < itemCount) ? items[*selected] : "";
+        Gw2Ui::LabelIn(ImVec2(p.x + 5.f * sc, p.y), ImVec2(p.x + width - 10.f * sc - arrowW, p.y + h), sel,
+                       Gw2Ui::HAlign::Left, Gw2Ui::VAlign::Middle, kText, false, nullptr, kFs);
+
+        if (clicked)
+            ImGui::OpenPopup(pop);
+
+        int visibleSectionCount = 0;
+        if (sectionAt)
             for (int s = 0; s < sectionCount; ++s)
-                if (sectionAt && sectionAt[s] == i) // section divider before item i
-                {
-                    const ImVec2 hp = ImGui::GetCursorScreenPos();
-                    const float hh = 23.f * sc;
-                    ImGui::Dummy(ImVec2(width, hh));
-                    pdl->AddLine(ImVec2(hp.x + 8.f * sc, hp.y + 5.f * sc), ImVec2(hp.x + width - 8.f * sc, hp.y + 5.f * sc), IM_COL32(92, 80, 56, 220), sc);
-                    if (sectionLabel && sectionLabel[s] && sectionLabel[s][0])
-                        DrawLabelCore(pdl, ImVec2(hp.x + 10.f * sc, hp.y + 5.f * sc), ImVec2(hp.x + width - 8.f * sc, hp.y + hh),
-                                      sectionLabel[s], UiFont(nullptr), IM_COL32(176, 154, 112, 235), false,
-                                      Gw2Ui::HAlign::Left, Gw2Ui::VAlign::Middle, 14.f);
-                }
-            ImGui::PushID(i);
-            const ImVec2 rp = ImGui::GetCursorScreenPos();
-            const bool rclick = ImGui::InvisibleButton("##it", ImVec2(width, h));
-            const bool rhov = ImGui::IsItemHovered();
-            if (popupAppearing && selected && i == *selected)
-                ImGui::SetScrollHereY(0.5f);
-            if (rhov) // dark-brown highlight spanning the FULL row (was inset ~28px on the right -> a black gap)
-                pdl->AddRectFilled(ImVec2(rp.x + 2.f * sc, rp.y + 2.f * sc),
-                                   ImVec2(rp.x + width - 2.f * sc, rp.y + h - 2.f * sc), IM_COL32(45, 37, 25, 255));
-            DrawLabelCore(pdl, ImVec2(rp.x + 8.f * sc, rp.y), ImVec2(rp.x + width - 8.f * sc, rp.y + h),
-                          items[i], UiFont(nullptr), rhov ? kChard : kText, false,
-                          Gw2Ui::HAlign::Left, Gw2Ui::VAlign::Middle, kFs);
-            if (rclick)
+                if (sectionAt[s] >= 0 && sectionAt[s] < itemCount)
+                    ++visibleSectionCount;
+
+        const float sectionH = 23.f * sc;
+        const float fullContentH = std::max(h, itemCount * h + visibleSectionCount * sectionH);
+        const float desiredContentH = std::min(fullContentH, h * 10.f + sectionH);
+        const float margin = 8.f * sc;
+        const ImVec2 disp = ImGui::GetIO().DisplaySize;
+        const float belowY = p.y + h - sc;
+        const float spaceBelow = std::max(0.f, disp.y - margin - belowY);
+        const float spaceAbove = std::max(0.f, p.y - margin);
+        const bool openAbove = spaceBelow < desiredContentH && spaceAbove > spaceBelow;
+        const float availableH = openAbove ? spaceAbove : spaceBelow;
+        const float childH = std::min(desiredContentH, std::max(h, availableH));
+        const bool needsScroll = fullContentH > childH + 0.5f;
+        const float childW = width + (needsScroll ? ImGui::GetStyle().ScrollbarSize : 0.f);
+        const float popupX = std::clamp(p.x, margin, std::max(margin, disp.x - margin - childW));
+        const float popupY = openAbove ? std::max(margin, p.y + sc - childH) : belowY;
+
+        bool changed = false;
+        ImGui::SetNextWindowPos(ImVec2(popupX, popupY));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.f, 0.f));
+        ImGui::PushStyleColor(ImGuiCol_PopupBg, IM_COL32(0, 0, 0, 255));
+        if (ImGui::BeginPopup(pop, ImGuiWindowFlags_NoMove))
+        {
+            const bool popupAppearing = ImGui::IsWindowAppearing();
+            Gw2Ui::BeginChild("##ddscroll", ImVec2(childW, childH), false);
+            ImDrawList *pdl = ImGui::GetWindowDrawList();
+            for (int i = 0; i < itemCount; ++i)
             {
-                *selected = i;
-                changed = true;
-                ImGui::CloseCurrentPopup();
+                for (int s = 0; s < sectionCount; ++s)
+                    if (sectionAt && sectionAt[s] == i) // section divider before item i
+                    {
+                        const ImVec2 hp = ImGui::GetCursorScreenPos();
+                        const float hh = 23.f * sc;
+                        ImGui::Dummy(ImVec2(width, hh));
+                        pdl->AddLine(ImVec2(hp.x + 8.f * sc, hp.y + 5.f * sc), ImVec2(hp.x + width - 8.f * sc, hp.y + 5.f * sc), IM_COL32(92, 80, 56, 220), sc);
+                        if (sectionLabel && sectionLabel[s] && sectionLabel[s][0])
+                            DrawLabelCore(pdl, ImVec2(hp.x + 10.f * sc, hp.y + 5.f * sc), ImVec2(hp.x + width - 8.f * sc, hp.y + hh),
+                                          sectionLabel[s], UiFont(nullptr), IM_COL32(176, 154, 112, 235), false,
+                                          Gw2Ui::HAlign::Left, Gw2Ui::VAlign::Middle, 14.f);
+                    }
+                ImGui::PushID(i);
+                const ImVec2 rp = ImGui::GetCursorScreenPos();
+                const bool rclick = ImGui::InvisibleButton("##it", ImVec2(width, h));
+                const bool rhov = ImGui::IsItemHovered();
+                if (popupAppearing && selected && i == *selected)
+                    ImGui::SetScrollHereY(0.5f);
+                if (rhov) // dark-brown highlight spanning the FULL row (was inset ~28px on the right -> a black gap)
+                    pdl->AddRectFilled(ImVec2(rp.x + 2.f * sc, rp.y + 2.f * sc),
+                                       ImVec2(rp.x + width - 2.f * sc, rp.y + h - 2.f * sc), IM_COL32(45, 37, 25, 255));
+                DrawLabelCore(pdl, ImVec2(rp.x + 8.f * sc, rp.y), ImVec2(rp.x + width - 8.f * sc, rp.y + h),
+                              items[i], UiFont(nullptr), rhov ? kChard : kText, false,
+                              Gw2Ui::HAlign::Left, Gw2Ui::VAlign::Middle, kFs);
+                if (rclick)
+                {
+                    *selected = i;
+                    changed = true;
+                    ImGui::CloseCurrentPopup();
+                }
+                ImGui::PopID();
             }
-            ImGui::PopID();
+            ImGui::EndChild();
+            ImGui::EndPopup();
         }
-        ImGui::EndChild();
-        ImGui::EndPopup();
+        ImGui::PopStyleColor();
+        ImGui::PopStyleVar();
+        return changed;
     }
-    ImGui::PopStyleColor();
-    ImGui::PopStyleVar();
-    return changed;
-}
 }
 
 bool Gw2Ui::Dropdown(const char *id, const char *const *items, int itemCount, int *selected, float width,
@@ -806,118 +816,49 @@ bool Gw2Ui::DropdownPx(const char *id, const char *const *items, int itemCount, 
 
 namespace
 {
-bool IsUnsetKeybind(const char *bind)
+    ImGuiID capture = 0, assignment = 0;
+    int captureFrame = -1, numberFrame = -1;
+    Input::Combo assigned{};
+    ImGuiID s_active = 0;
+    int s_handle = 0;
+}
+
+void Gw2Ui::detail::BeginControlFrame(bool reset)
 {
-    return !bind || !bind[0] || std::strcmp(bind, "Not set") == 0 || std::strcmp(bind, "(null)") == 0;
+    assignment = 0;
+    if (reset)
+    {
+        capture = s_active = s_numEdit = 0;
+        s_numFocus = false;
+    }
 }
 
-bool NexusKeyName(int vk, char *out, size_t outSize)
+ImGuiID Gw2Ui::detail::EndControlFrame()
 {
-    if (!out || outSize == 0)
-        return false;
-    out[0] = '\0';
-
-    if ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9'))
+    const int frame = ImGui::GetFrameCount();
+    if (captureFrame != frame)
+        capture = 0;
+    if (numberFrame != frame)
     {
-        std::snprintf(out, outSize, "%c", (char)vk);
-        return true;
+        s_numEdit = 0;
+        s_numFocus = false;
     }
-    if (vk >= VK_F1 && vk <= VK_F24)
-    {
-        std::snprintf(out, outSize, "F%d", vk - VK_F1 + 1);
-        return true;
-    }
-    if (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9)
-    {
-        std::snprintf(out, outSize, "NUM %d", vk - VK_NUMPAD0);
-        return true;
-    }
-
-    const char *name = nullptr;
-    switch (vk)
-    {
-    case VK_SPACE: name = "SPACE"; break;
-    case VK_RETURN: name = "ENTER"; break;
-    case VK_TAB: name = "TAB"; break;
-    case VK_BACK: name = "BACKSPACE"; break;
-    case VK_INSERT: name = "INSERT"; break;
-    case VK_DELETE: name = "DELETE"; break;
-    case VK_HOME: name = "HOME"; break;
-    case VK_END: name = "END"; break;
-    case VK_PRIOR: name = "PAGEUP"; break;
-    case VK_NEXT: name = "PAGEDOWN"; break;
-    case VK_UP: name = "UP"; break;
-    case VK_DOWN: name = "DOWN"; break;
-    case VK_LEFT: name = "LEFT"; break;
-    case VK_RIGHT: name = "RIGHT"; break;
-    case VK_ADD: name = "NUM +"; break;
-    case VK_SUBTRACT: name = "NUM -"; break;
-    case VK_MULTIPLY: name = "NUM *"; break;
-    case VK_DIVIDE: name = "NUM /"; break;
-    case VK_DECIMAL: name = "NUM ."; break;
-    case VK_OEM_1: name = ";"; break;
-    case VK_OEM_PLUS: name = "="; break;
-    case VK_OEM_COMMA: name = ","; break;
-    case VK_OEM_MINUS: name = "-"; break;
-    case VK_OEM_PERIOD: name = "."; break;
-    case VK_OEM_2: name = "/"; break;
-    case VK_OEM_3: name = "`"; break;
-    case VK_OEM_4: name = "["; break;
-    case VK_OEM_5: name = "\\"; break;
-    case VK_OEM_6: name = "]"; break;
-    case VK_OEM_7: name = "'"; break;
-    default: break;
-    }
-    if (name)
-    {
-        std::snprintf(out, outSize, "%s", name);
-        return true;
-    }
-
-    char fallback[32] = {};
-    const UINT sc = MapVirtualKeyA((UINT)vk, MAPVK_VK_TO_VSC);
-    if (sc == 0 || GetKeyNameTextA((LONG)(sc << 16), fallback, sizeof(fallback)) <= 0)
-        return false;
-    for (char &c : fallback)
-        c = (char)std::toupper((unsigned char)c);
-    std::snprintf(out, outSize, "%s", fallback);
-    return out[0] != '\0';
+    if (ImGui::GetCurrentContext()->ActiveId != s_active)
+        s_active = 0;
+    return capture;
 }
 
-bool IsModifierOrMouse(int vk)
+void Gw2Ui::AssignKey(ImGuiID control, const char *combo)
 {
-    switch (vk)
-    {
-    case VK_CONTROL:
-    case VK_SHIFT:
-    case VK_MENU:
-    case VK_LCONTROL:
-    case VK_RCONTROL:
-    case VK_LSHIFT:
-    case VK_RSHIFT:
-    case VK_LMENU:
-    case VK_RMENU:
-    case VK_LBUTTON:
-    case VK_RBUTTON:
-    case VK_MBUTTON:
-    case VK_XBUTTON1:
-    case VK_XBUTTON2:
-        return true;
-    default:
-        return false;
-    }
-}
+    assignment = control;
+    std::snprintf(assigned.data(), assigned.size(), "%s", combo);
 }
 
-// GW2 KeybindingAssigner: name panel + hotkey panel (white*0.15, *0.20 on hover) + centered bind
-// text. Click the hotkey region to capture; we read the live key state (Win32) and format the
-// combo for Nexus, Nexus owns the real bind registration -- this is the
-// control surface; wiring it to InputBinds happens when the Keybinds section is built.
 bool Gw2Ui::KeybindAssigner(const char *label, char *bindBuf, size_t bufSize, float width, float nameWidth)
 {
     if (!bindBuf || bufSize == 0)
         return false;
-    const char *&s_capturing = s_kbCapturing; // file-scope (so BeginWindow can see an active capture)
+    const ImGuiID owner = ImGui::GetID(label);
     const float sc = TextScale();
     width = ResolveControlWidth(width, sc, ControlSizeMode::Logical);
     nameWidth *= sc;
@@ -939,7 +880,7 @@ bool Gw2Ui::KeybindAssigner(const char *label, char *bindBuf, size_t bufSize, fl
     const float mouseX = ImGui::GetIO().MousePos.x - p.x;
     const bool overHotkey = hovered && mouseX >= hkLeft && mouseX < hkRight;
     const bool overClear = hovered && mouseX >= clearLeft;
-    const bool capturing = (s_capturing == label);
+    const bool capturing = capture == owner;
 
     dl->AddRectFilled(p, ImVec2(p.x + nameWidth, p.y + h), IM_COL32(255, 255, 255, 38)); // name panel white*0.15
     LabelIn(ImVec2(p.x + 4.f * sc, p.y), ImVec2(p.x + nameWidth, p.y + h), label,
@@ -947,7 +888,7 @@ bool Gw2Ui::KeybindAssigner(const char *label, char *bindBuf, size_t bufSize, fl
 
     const ImU32 hkBg = (overHotkey || capturing) ? IM_COL32(255, 255, 255, 51) : IM_COL32(255, 255, 255, 38);
     dl->AddRectFilled(ImVec2(p.x + hkLeft, p.y), ImVec2(p.x + hkRight, p.y + h), hkBg);
-    const char *shown = capturing ? "Press keys... (Esc)" : (IsUnsetKeybind(bindBuf) ? "Not set" : bindBuf);
+    const char *shown = capturing ? "Press keys... (Esc)" : (!Input::Assigned(bindBuf) ? "Not set" : bindBuf);
     LabelIn(ImVec2(p.x + hkLeft, p.y), ImVec2(p.x + hkRight, p.y + h), shown,
             HAlign::Center, VAlign::Middle, IM_COL32(255, 255, 255, 255), false, nullptr, kFs);
 
@@ -959,41 +900,27 @@ bool Gw2Ui::KeybindAssigner(const char *label, char *bindBuf, size_t bufSize, fl
     bool changed = false;
     if (overClear && ImGui::IsMouseClicked(0))
     {
+        changed = Input::Assigned(bindBuf);
         std::snprintf(bindBuf, bufSize, "(null)");
-        s_capturing = nullptr;
-        changed = true;
+        capture = 0;
     }
     else if (overHotkey && ImGui::IsMouseClicked(0))
-        s_capturing = label;
+        capture = owner;
 
-    if (capturing)
+    if (capture == owner)
     {
-        if (GetAsyncKeyState(VK_ESCAPE) & 0x8000)
+        captureFrame = ImGui::GetFrameCount();
+        if (!ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) ||
+            (!overHotkey && ImGui::IsMouseClicked(0)))
+            capture = 0;
+        else if (assignment == owner)
         {
-            s_capturing = nullptr;
-        }
-        else
-        {
-            const bool ctrl = (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0;
-            const bool shift = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
-            const bool alt = (GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
-            for (int vk = 0x08; vk <= 0xFE; ++vk)
+            if (assigned[0])
             {
-                if (vk == VK_ESCAPE || IsModifierOrMouse(vk))
-                    continue;
-                if (GetAsyncKeyState(vk) & 0x8000)
-                {
-                    char keyName[32] = {};
-                    if (NexusKeyName(vk, keyName, sizeof(keyName)))
-                    {
-                        std::snprintf(bindBuf, bufSize, "%s%s%s%s",
-                                      ctrl ? "CTRL+" : "", shift ? "SHIFT+" : "", alt ? "ALT+" : "", keyName);
-                        changed = true;
-                    }
-                    s_capturing = nullptr;
-                    break;
-                }
+                std::snprintf(bindBuf, bufSize, "%s", assigned.data());
+                changed = true;
             }
+            capture = 0;
         }
     }
     return changed;
@@ -1053,7 +980,7 @@ bool Gw2Ui::ColorBox(const char *id, unsigned int *rgb, const Dye *dyes, int dye
             return n.find(q) != std::string::npos;
         };
 
-        ImGui::BeginChild("##cpgrid", ImVec2(childW, 418.f * sc), false);
+        Gw2Ui::BeginChild("##cpgrid", ImVec2(childW, 418.f * sc), false);
         ImDrawList *pdl = ImGui::GetWindowDrawList();
         int shown = 0;
         for (int i = 0; i < dyeCount; ++i)
@@ -1397,6 +1324,8 @@ static bool TrackBar(const char *label, float *v, float vmin, float vmax, const 
 
     const ImGuiID nid = ImGui::GetID("##num");
     if (s_numEdit == nid)
+        numberFrame = ImGui::GetFrameCount();
+    if (s_numEdit == nid)
     {
         if (s_numFocus)
         {
@@ -1443,6 +1372,7 @@ static bool TrackBar(const char *label, float *v, float vmin, float vmax, const 
         if (ImGui::InvisibleButton("##num", ImVec2(boxW, frameH0)))
         {
             s_numEdit = nid;
+            numberFrame = ImGui::GetFrameCount();
             s_numFocus = true;
         }
         char nb[32];
@@ -1553,8 +1483,6 @@ bool Gw2Ui::RangeSliderInt(const char *id, int *lo, int *hi, int vmin, int vmax)
         return vmin + (int)std::lround(frac * span);
     };
 
-    static ImGuiID s_active = 0;
-    static int s_handle = 0; // which slider + which end is being dragged
     if (ImGui::IsItemActivated())
     {
         const float mx = ImGui::GetIO().MousePos.x;

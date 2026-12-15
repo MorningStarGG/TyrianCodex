@@ -1,5 +1,5 @@
 #include "ui/gw2ui/Gw2UiGallery.h"
-#include "render/glyphs/Glyphs.h"   // Render::DrawGlyph + Render::Glyph (the expand caret)
+#include "render/glyphs/Glyphs.h" // Render::DrawGlyph + Render::Glyph (the expand caret)
 
 #include <imgui.h>
 #include <cstdio>
@@ -12,21 +12,23 @@ namespace Gw2Ui
 {
     namespace
     {
-        bool SubtreeHasKey(const GalleryRailNode& n, const std::string& key)
+        bool SubtreeHasKey(const GalleryRailNode &n, const std::string &key)
         {
-            if (n.key == key) return true;
-            for (const GalleryRailNode& c : n.children)
-                if (SubtreeHasKey(c, key)) return true;
+            if (n.key == key)
+                return true;
+            for (const GalleryRailNode &c : n.children)
+                if (SubtreeHasKey(c, key))
+                    return true;
             return false;
         }
 
         // One rail row. `reserveCaret` = the rail has expandable nodes, so leaf labels indent to the caret column
         // too (keeps every label aligned). Returns row.clicked.
-        bool RailRow(const char* label, int have, int total, bool selected, int rowIndex, float w,
-                     int level, bool hasChild, bool expanded, bool reserveCaret, const GalleryRailStyle& st)
+        bool RailRow(const char *label, int have, int total, bool selected, int rowIndex, float w,
+                     int level, bool hasChild, bool expanded, bool reserveCaret, const GalleryRailStyle &st)
         {
             const RowHotspot row = Row("##grow", rowIndex, st.rowH, w, false, selected);
-            ImDrawList* dl = ImGui::GetWindowDrawList();
+            ImDrawList *dl = ImGui::GetWindowDrawList();
             if (selected)
                 dl->AddRectFilled(ImVec2(row.min.x + 2.f, row.min.y + 3.f),
                                   ImVec2(row.min.x + 5.f, row.min.y + st.rowH - 3.f), kGold, 1.f);
@@ -38,15 +40,17 @@ namespace Gw2Ui
             float cw = 0.f;
             if (total >= 0)
             {
-                char cb[24]; std::snprintf(cb, sizeof(cb), "%d / %d", have, total);
+                char cb[24];
+                std::snprintf(cb, sizeof(cb), "%d / %d", have, total);
                 cw = MeasureWidth(cb, st.badgeFont) + 10.f;
                 RowLabel(dl, row, w - cw - 4.f, 6.f, cb, HAlign::Right, VAlign::Middle,
                          selected ? kGold : kTextDim, false, nullptr, st.badgeFont);
             }
-            else if (have >= 0)   // single catalog count (no completion ratio) -- comma-grouped, e.g. "1,234"
+            else if (have >= 0) // single catalog count (no completion ratio) -- comma-grouped, e.g. "1,234"
             {
                 std::string cb = std::to_string(have);
-                for (int p = (int)cb.size() - 3; p > 0; p -= 3) cb.insert(p, ",");
+                for (int p = (int)cb.size() - 3; p > 0; p -= 3)
+                    cb.insert(p, ",");
                 cw = MeasureWidth(cb.c_str(), st.badgeFont) + 10.f;
                 RowLabel(dl, row, w - cw - 4.f, 6.f, cb.c_str(), HAlign::Right, VAlign::Middle,
                          selected ? kGold : kTextDim, false, nullptr, st.badgeFont);
@@ -56,11 +60,11 @@ namespace Gw2Ui
             return row.clicked;
         }
 
-        bool DrawNodes(const std::vector<GalleryRailNode>& nodes, const std::string& parentKey, int level,
-                       int& rowIdx, float w, bool reserveCaret, std::string* sel, const GalleryRailStyle& st)
+        bool DrawNodes(const std::vector<GalleryRailNode> &nodes, const std::string &parentKey, int level,
+                       int &rowIdx, float w, bool reserveCaret, std::string *sel, const GalleryRailStyle &st)
         {
             bool changed = false;
-            for (const GalleryRailNode& n : nodes)
+            for (const GalleryRailNode &n : nodes)
             {
                 const bool hasChild = !n.children.empty();
                 const bool selected = (*sel == n.key);
@@ -69,7 +73,7 @@ namespace Gw2Ui
                 if (RailRow(n.label.c_str(), n.have, n.total, selected, rowIdx++, w, level, hasChild, expanded,
                             reserveCaret, st))
                 {
-                    *sel = (selected && !hasChild && (level > 0 || st.collapseTopLeaf)) ? parentKey : n.key;   // re-click a selected leaf -> collapse to parent (top-level only when the style opts in)
+                    *sel = (selected && !hasChild && (level > 0 || st.collapseTopLeaf)) ? parentKey : n.key; // re-click a selected leaf -> collapse to parent (top-level only when the style opts in)
                     changed = true;
                 }
                 if (expanded)
@@ -80,17 +84,22 @@ namespace Gw2Ui
         }
     }
 
-    bool GalleryRail(const char* id, float width, float height,
-                     const GalleryRailNode& root, std::string* selectedKey, const GalleryRailStyle& style)
+    bool GalleryRail(const char *id, float width, float height,
+                     const GalleryRailNode &root, std::string *selectedKey, const GalleryRailStyle &style)
     {
-        if (!selectedKey) return false;
+        if (!selectedKey)
+            return false;
         // Reserve a caret column when ANY top-level node is expandable, so all labels align (a flat rail packs
         // tight instead). Nesting always implies a top-level parent, so the top-level scan is sufficient.
         bool reserveCaret = false;
-        for (const GalleryRailNode& n : root.children)
-            if (!n.children.empty()) { reserveCaret = true; break; }
+        for (const GalleryRailNode &n : root.children)
+            if (!n.children.empty())
+            {
+                reserveCaret = true;
+                break;
+            }
 
-        ImGui::BeginChild(id, ImVec2(width, height), false);
+        Gw2Ui::BeginChild(id, ImVec2(width, height), false);
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.f, 0.f));
         const float w = ImGui::GetContentRegionAvail().x;
         int rowIdx = 0;

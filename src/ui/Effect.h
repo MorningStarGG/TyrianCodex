@@ -3,7 +3,7 @@
 
 // It reveals the gold overlay (dat-156071) through the mask (dat-156072) by the shader's
 // EXACT per-pixel formula as a rolleranimates 0..1 -- the GW2 menu / list-row highlight.
-// One primitive; every row reuses it (the settings section menu, and later the story rows, zone rows, checklist),
+// One primitive, every row reuses it (the settings section menu, and later the story rows, zone rows, checklist),
 // so the highlight is right by construction rather than re-approximated per control.
 namespace Fx
 {
@@ -14,8 +14,8 @@ namespace Fx
 
     // A moving gold light-band ("sheen") swept across the rect [a,b], computed procedurally in a real D3D11
     // pixel shader (smooth gaussian band + vertical falloff) -- the Zone Display banner's "sweep" shine.
-    // `phase` is the band centre across the rect (sweep it ~ -0.2 .. 1.2); `intensity` (0..1) the peak
-    // brightness; `alpha` folds in the banner's master opacity; `band` is the gaussian width (smaller = thinner
+    // `phase` is the band centre across the rect (sweep it ~ -0.2 .. 1.2), `intensity` (0..1) the peak
+    // brightness, `alpha` folds in the banner's master opacity, `band` is the gaussian width (smaller = thinner
     // streak, e.g. 0.004 thin / 0.02 thick). Cheap no-op when intensity/alpha ~ 0. Its own PS + cbuffer, released
     // in Shutdown alongside the highlight's.
     void ZoneSheen(ImDrawList *dl, ImVec2 a, ImVec2 b, float phase, float intensity, float alpha, float band);
@@ -27,13 +27,13 @@ namespace Fx
     // Erode a font-atlas glyph by a screen-space value-noise threshold (the Zone Display per-letter "Dissolve").
     // Samples the texture's ALPHA as the glyph shape, removes pixels where the noise < threshold, and adds a
     // glowing ember edge near the front. threshold 0 = intact .. 1 = gone. `tint`/`edge` are the body + ember
-    // colours; `noiseScale` ~ 1/pixels; `alpha` folds in the line opacity. Rides ImGui's pass; no-op until ready.
+    // colours, `noiseScale` ~ 1/pixels, `alpha` folds in the line opacity. Rides ImGui's pass, no-op until ready.
     void Dissolve(ImDrawList *dl, ImTextureID tex, ImVec2 a, ImVec2 b, ImVec2 uv0, ImVec2 uv1,
                   float threshold, ImU32 tint, ImU32 edge, float noiseScale, float alpha);
     bool DissolveReady();
 
     // Per-glyph dissolve applied to ONE font-atlas glyph quad (each character is its own atlas sprite, so the shader gets the
-    // glyph's atlas UV). `color` = the glyph tint (text colour; its alpha carries the line opacity). `amount`
+    // glyph's atlas UV). `color` = the glyph tint (text colour, its alpha carries the line opacity). `amount`
     // 0 = intact .. 1 = gone. `mode`: 0 = atlas slide (x+y in atlas UV -> the per-letter "decode" scramble),
     // 1 = spatial slide across `rect` (minX, minY, 1/w, 1/h) -> a banner-wide diagonal wipe (Slide / Twist),
     // 2 = perlin (the organic per-letter "Burn"). `glowKind`: 0 = none, 1 = thin ember at the front
@@ -63,12 +63,12 @@ namespace Fx
     void DrawTrail3D(ImDrawList *dl, const TrailVert *verts, int count, const float vpColMajor[16], void *texSrv,
                      float playerSX, float playerSY, float fadeRadiusPx, bool fadeOn);
 
-    // Pre-load the bundled mask/overlay textures at addon start so the highlight is ready before the
+    // Pre-load the bundled mask/overlay textures once core data is ready, before the
     // settings window is first opened (avoids the "nothing for a few seconds, then pops in" delay).
     void Warm();
 
-    // Release the D3D objects we hold (pixel shader + constant buffer we created; device + context we
-    // AddRef'd from Nexus's swap chain). Call from AddonUnload so a disable/re-enable cycle doesn't leak
-    // COM references. Safe to call when nothing was initialized.
+    // EndFrame retires draw payloads after Nexus submits its draw lists.
+    // Shutdown also releases device-specific resources on that same thread.
+    void EndFrame();
     void Shutdown();
 }

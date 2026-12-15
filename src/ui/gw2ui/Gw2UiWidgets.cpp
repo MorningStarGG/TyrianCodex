@@ -240,8 +240,8 @@ float Gw2Ui::FillWidth(float availW, int count, float fixedTail, float gap, floa
     return FillWidth((std::max)(0.f, availW - fixedTail), count, gap, minW);
 }
 
-bool Gw2Ui::SearchToolbar(const char* id, char* buf, size_t bufSize, const char* hint,
-                          const std::function<void()>& drawControls, float width)
+bool Gw2Ui::SearchToolbar(const char *id, char *buf, size_t bufSize, const char *hint,
+                          const std::function<void()> &drawControls, float width)
 {
     const bool changed = SearchBox(id, buf, bufSize, std::min(ContentWidth(width), ImGui::GetContentRegionAvail().x), hint);
     ImGui::Spacing();
@@ -808,7 +808,7 @@ namespace
     std::vector<TextTableState> s_textTables;
 }
 
-bool Gw2Ui::BeginTextTable(const char *id, const std::vector<std::string>& headers, float fontSize, float width)
+bool Gw2Ui::BeginTextTable(const char *id, const std::vector<std::string> &headers, float fontSize, float width)
 {
     const int columns = std::max(1, (int)headers.size());
     width = std::max(1.f, width > 0.f ? width : std::min(ContentWidth(), ImGui::GetContentRegionAvail().x));
@@ -825,11 +825,12 @@ bool Gw2Ui::BeginTextTable(const char *id, const std::vector<std::string>& heade
         return false;
     }
     s_textTables.push_back({columns, fontSize});
-    for (const auto& header : headers) ImGui::TableSetupColumn(header.c_str());
+    for (const auto &header : headers)
+        ImGui::TableSetupColumn(header.c_str());
     if (!headers.empty())
     {
         ImGui::TableNextRow(ImGuiTableRowFlags_Headers);
-        for (const auto& header : headers)
+        for (const auto &header : headers)
         {
             ImGui::TableNextColumn();
             LabelWrapped(header.c_str(), kGold, false, nullptr, fontSize);
@@ -838,14 +839,15 @@ bool Gw2Ui::BeginTextTable(const char *id, const std::vector<std::string>& heade
     return true;
 }
 
-void Gw2Ui::TextTableRow(const std::vector<std::string>& cells)
+void Gw2Ui::TextTableRow(const std::vector<std::string> &cells)
 {
     const TextTableState state = s_textTables.back();
     ImGui::TableNextRow();
     for (int column = 0; column < state.Columns; ++column)
     {
         ImGui::TableNextColumn();
-        if (column < (int)cells.size()) LabelWrapped(cells[column].c_str(), kTextSub, false, nullptr, state.FontSize);
+        if (column < (int)cells.size())
+            LabelWrapped(cells[column].c_str(), kTextSub, false, nullptr, state.FontSize);
     }
 }
 
@@ -947,7 +949,7 @@ bool Gw2Ui::DataTable(const DataTableDesc &d)
     if (d.bodyChild)
     {
         const std::string cid = std::string(d.id) + "_rows";
-        ImGui::BeginChild(cid.c_str(), ImVec2(0.f, 0.f), false);
+        Gw2Ui::BeginChild(cid.c_str(), ImVec2(0.f, 0.f), false);
     }
     const TableRowCols rc{cx, cw, d.colCount, d.availW};
     ImGuiListClipper clipper;

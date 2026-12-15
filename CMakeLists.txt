@@ -40,18 +40,32 @@ if(TC_BUILD_TESTS)
     target_include_directories(tc_event_test PRIVATE src)
     target_link_libraries(tc_event_test PRIVATE nlohmann_json::nlohmann_json)
     add_test(NAME event_progress COMMAND tc_event_test "${CMAKE_CURRENT_SOURCE_DIR}/data")
+    add_executable(tc_stability_test tests/stability_test.cpp src/app/InputRouter.cpp src/world/MapAssist.cpp)
+    target_include_directories(tc_stability_test PRIVATE src)
+    add_test(NAME lifecycle_input_and_map COMMAND tc_stability_test)
+    set_tests_properties(lifecycle_input_and_map PROPERTIES TIMEOUT 30)
+    add_library(tc_test_imgui STATIC
+        ${imgui_SOURCE_DIR}/backends/imgui_impl_dx11.cpp
+        ${imgui_SOURCE_DIR}/imgui.cpp ${imgui_SOURCE_DIR}/imgui_draw.cpp
+        ${imgui_SOURCE_DIR}/imgui_tables.cpp ${imgui_SOURCE_DIR}/imgui_widgets.cpp)
+    target_include_directories(tc_test_imgui PUBLIC ${imgui_SOURCE_DIR})
+    target_link_libraries(tc_test_imgui PUBLIC d3d11 d3dcompiler)
+    add_executable(tc_render_test tests/render_resources_test.cpp src/render/RenderResources.cpp
+        src/ui/Effect.cpp src/ui/wiki/WikiQuoteFont.cpp src/util/OwnedTex.cpp)
+    target_include_directories(tc_render_test PRIVATE src third_party/stb ${nexus_api_SOURCE_DIR})
+    target_compile_definitions(tc_render_test PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+    target_link_libraries(tc_render_test PRIVATE tc_test_imgui nlohmann_json::nlohmann_json)
+    add_test(NAME render_resources_warp COMMAND tc_render_test)
     add_executable(tc_trail_visibility_test tests/trail_visibility_test.cpp)
     target_include_directories(tc_trail_visibility_test PRIVATE src ${imgui_SOURCE_DIR})
     target_link_libraries(tc_trail_visibility_test PRIVATE nlohmann_json::nlohmann_json)
     add_test(NAME trail_visibility COMMAND tc_trail_visibility_test)
-    add_executable(tc_heart_ui_test tests/heart_answers_ui_test.cpp src/ui/HeartTaskDetails.cpp src/app/CharacterMarks.cpp src/util/Json.cpp
+    add_executable(tc_heart_ui_test tests/heart_answers_ui_test.cpp src/app/InputRouter.cpp src/ui/HeartTaskDetails.cpp src/app/CharacterMarks.cpp src/util/Json.cpp
         src/ui/gw2ui/Gw2UiInternal.cpp src/ui/gw2ui/Gw2UiText.cpp
         src/ui/gw2ui/Gw2UiControls.cpp src/ui/gw2ui/Gw2UiCards.cpp src/ui/gw2ui/Gw2UiWidgets.cpp src/ui/gw2ui/Gw2UiWindow.cpp src/ui/gw2ui/Gw2UiChecklist.cpp
-        src/render/glyphs/Glyphs.cpp
-        ${imgui_SOURCE_DIR}/imgui.cpp ${imgui_SOURCE_DIR}/imgui_draw.cpp
-        ${imgui_SOURCE_DIR}/imgui_tables.cpp ${imgui_SOURCE_DIR}/imgui_widgets.cpp)
+        src/render/glyphs/Glyphs.cpp)
     target_include_directories(tc_heart_ui_test PRIVATE src ${imgui_SOURCE_DIR} ${nexus_api_SOURCE_DIR})
-    target_link_libraries(tc_heart_ui_test PRIVATE nlohmann_json::nlohmann_json)
+    target_link_libraries(tc_heart_ui_test PRIVATE tc_test_imgui nlohmann_json::nlohmann_json)
     if(MSVC)
         target_compile_options(tc_heart_ui_test PRIVATE /Gy)
         target_link_options(tc_heart_ui_test PRIVATE /OPT:REF)
@@ -70,6 +84,8 @@ FetchContent_MakeAvailable(litehtml)
 
 set(SOURCES
     src/entry.cpp
+    src/app/InputRouter.cpp
+    src/render/RenderResources.cpp
     src/resources/TyrianCodex.rc
     src/model/Dataset.cpp
     src/ui/HeartTaskDetails.cpp
@@ -248,6 +264,7 @@ set(SOURCES
     src/world/PersonalMarker.cpp
     src/world/GpsArrow.cpp
     src/util/DpiWatcher.cpp
+    src/world/MapAssist.cpp
     src/world/MapRenderer.cpp
     src/guide/CharacterLevel.cpp
     src/guide/StoryCompletion.cpp
@@ -288,6 +305,15 @@ set(SOURCES
 )
 
 add_library(TyrianCodex SHARED ${SOURCES})
+
+if(TC_BUILD_TESTS)
+    add_executable(tc_host_test tests/addon_host_test.cpp)
+    add_dependencies(tc_host_test TyrianCodex)
+    target_include_directories(tc_host_test PRIVATE src ${nexus_api_SOURCE_DIR})
+    target_link_libraries(tc_host_test PRIVATE tc_test_imgui)
+    add_test(NAME addon_host_lifecycle COMMAND tc_host_test $<TARGET_FILE:TyrianCodex>)
+    set_tests_properties(addon_host_lifecycle PROPERTIES TIMEOUT 90)
+endif()
 
 target_include_directories(TyrianCodex PRIVATE
     src

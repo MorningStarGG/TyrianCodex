@@ -1,3 +1,4 @@
+#include "app/InputRouter.h"
 #include "ui/tabs/SettingsModel.h"
 #include "ui/SettingsWindow.h"
 #include "ui/UiCommon.h"
@@ -716,16 +717,6 @@ static const char *SettingDesc(const char *key)
     return "";
 }
 
-static bool IsAssignedKeybind(const char *bind)
-{
-    return bind && bind[0] && std::strcmp(bind, "Not set") != 0 && std::strcmp(bind, "(null)") != 0;
-}
-
-static bool SameKeybindCombo(const char *a, const char *b)
-{
-    return IsAssignedKeybind(a) && IsAssignedKeybind(b) && _stricmp(a, b) == 0;
-}
-
 bool NormalizeKeybinds(App &app, const char *preferredKey)
 {
     std::vector<Setting> rows = Settings(app);
@@ -740,13 +731,13 @@ bool NormalizeKeybinds(App &app, const char *preferredKey)
                 break;
             }
 
-    if (preferred && IsAssignedKeybind(preferred->vk))
+    if (preferred && Input::Assigned(preferred->vk))
     {
         for (const Setting &s : rows)
         {
             if (s.kind != SKind::Keybind || !s.vk || !s.key || std::strcmp(s.key, preferred->key) == 0)
                 continue;
-            if (SameKeybindCombo(s.vk, preferred->vk))
+            if (Input::Equal(s.vk, preferred->vk))
             {
                 std::snprintf(s.vk, s.kbuf, "(null)");
                 changed = true;
@@ -758,12 +749,12 @@ bool NormalizeKeybinds(App &app, const char *preferredKey)
     for (size_t i = 0; i < rows.size(); ++i)
     {
         const Setting &keep = rows[i];
-        if (keep.kind != SKind::Keybind || !IsAssignedKeybind(keep.vk))
+        if (keep.kind != SKind::Keybind || !Input::Assigned(keep.vk))
             continue;
         for (size_t j = i + 1; j < rows.size(); ++j)
         {
             const Setting &dupe = rows[j];
-            if (dupe.kind != SKind::Keybind || !dupe.vk || !SameKeybindCombo(keep.vk, dupe.vk))
+            if (dupe.kind != SKind::Keybind || !dupe.vk || !Input::Equal(keep.vk, dupe.vk))
                 continue;
             std::snprintf(dupe.vk, dupe.kbuf, "(null)");
             changed = true;
@@ -913,7 +904,7 @@ void SaveSettings(App &app)
     j["arrowPosX"] = app.config.arrowPosX; // internal (not a table setting): saved arrow drag position
     j["arrowPosY"] = app.config.arrowPosY;
     j["storyTrack"] = app.config.storyTrack; // internal: the release the story suggestion is pinned to ("" = auto)
-    j["viewerW"] = app.config.viewerW; // internal: saved guide-panel size (the Step view is user-resizable)
+    j["viewerW"] = app.config.viewerW;       // internal: saved guide-panel size (the Step view is user-resizable)
     j["viewerH"] = app.config.viewerH;
     j["settingsWindowW"] = app.config.settingsWindowW; // internal: saved main shell size (resizable, aspect-locked)
     j["settingsWindowH"] = app.config.settingsWindowH;
@@ -951,8 +942,8 @@ void SaveSettings(App &app)
     j["mapMultOpen"] = app.config.mapOpenScale;      // internal: open-map fine-tune multiplier (1.0 = auto). NEW key so the old
     j["mapMultMini"] = app.config.miniMapScale;      // internal: minimap fine-tune multiplier. "mapOpenScale"/"miniMapScale" (old
                                                      //           absolute factors) are deliberately not read into these multipliers.
-    Loadouts::Serialize(app, j);          // may promote referenced family profiles for shared loadouts before profile stores write
-    ConfigProfiles::SerializeAll(app, j); // the 4 families (General/HUD/Info/Dashboard) -- ONE universal mechanism, each a config slice
+    Loadouts::Serialize(app, j);                     // may promote referenced family profiles for shared loadouts before profile stores write
+    ConfigProfiles::SerializeAll(app, j);            // the 4 families (General/HUD/Info/Dashboard) -- ONE universal mechanism, each a config slice
     Json::WriteAtomic(app.settingsPath, j.dump(2));
 }
 

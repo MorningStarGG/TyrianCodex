@@ -3,8 +3,8 @@
 #include "app/State.h"
 #include "render/route/RouteArt.h"
 #include "ui/Gw2Ui.h"
-#include "ui/QuickMenu.h"       // shared nav-arrow menu
-#include "ui/GuideViewer.h"     // CurrentTargetOverride
+#include "ui/QuickMenu.h"   // shared nav-arrow menu
+#include "ui/GuideViewer.h" // CurrentTargetOverride
 #include "util/Draw.h"
 #include <imgui.h>
 #include <algorithm>
@@ -14,42 +14,49 @@
 
 namespace
 {
-    const char* StatusText(const GuidanceSnapshot& g)
+    const char *StatusText(const GuidanceSnapshot &g)
     {
-        if (g.arrived) return "Arrived";
-        if (g.offRoute) return "Off route";
-        if (g.travel) return "Travel target";
-        if (g.dungeon) return "Dungeon route";
+        if (g.arrived)
+            return "Arrived";
+        if (g.offRoute)
+            return "Off route";
+        if (g.travel)
+            return "Travel target";
+        if (g.dungeon)
+            return "Dungeon route";
         return "Current objective";
     }
 
-    float RouteTextHeight(float w, const GuidanceSnapshot& g, bool showIcon)
+    float RouteTextHeight(float w, const GuidanceSnapshot &g, bool showIcon)
     {
         const float sc = Gw2Ui::TextScale();
         const float titleFs = 16.f;
-        const char* title = g.caption.empty() ? "Route target" : g.caption.c_str();
-        const float tw = std::max(40.f, w - ((g.iconTex && showIcon) ? titleFs + 8.f : 0.f));   // a type icon to the left shrinks the title's wrap width
+        void *iconTex = showIcon ? g.icon.Resolve() : nullptr;
+        const char *title = g.caption.empty() ? "Route target" : g.caption.c_str();
+        const float tw = std::max(40.f, w - ((iconTex != nullptr) ? titleFs + 8.f : 0.f)); // a type icon to the left shrinks the title's wrap width
         const float titleH = std::max(22.f * sc, Gw2Ui::MeasureWrappedHeight(title, titleFs, tw));
         const float bodyH = 18.f * sc;
         return titleH + bodyH * 2.f;
     }
 
-    void DrawRouteText(ImDrawList* dl, ImVec2 p, float w, const GuidanceSnapshot& g, bool centered, bool showIcon)
+    void DrawRouteText(ImDrawList *dl, ImVec2 p, float w, const GuidanceSnapshot &g, bool centered, bool showIcon)
     {
         const float sc = Gw2Ui::TextScale();
         const float titleFs = 16.f;
         const float bodyFs = 14.f;
         const float statusFs = 14.f;
-        const char* title = g.caption.empty() ? "Route target" : g.caption.c_str();
+        void *iconTex = showIcon ? g.icon.Resolve() : nullptr;
+        const char *title = g.caption.empty() ? "Route target" : g.caption.c_str();
         // Optional TYPE icon to the left of the title (shrinks + shifts the title; the body/status stay full-width).
-        const bool  ico = g.iconTex && showIcon;
+        const bool ico = iconTex != nullptr;
         const float titleShift = ico ? titleFs + 8.f : 0.f;
         const float titleX = p.x + titleShift, titleW = std::max(40.f, w - titleShift);
         const float titleH = std::max(22.f * sc, Gw2Ui::MeasureWrappedHeight(title, titleFs, titleW));
         const float bodyH = 18.f * sc;
         const Gw2Ui::HAlign hAlign = centered ? Gw2Ui::HAlign::Center : Gw2Ui::HAlign::Left;
 
-        char dist[32]; FormatDistance(dist, sizeof(dist), g.distance);
+        char dist[32];
+        FormatDistance(dist, sizeof(dist), g.distance);
         const std::string eta = FormatEta(g.distance, g.speed);
         char line[96];
         std::snprintf(line, sizeof(line), "%s    ETA %s", dist, eta.c_str());
@@ -57,7 +64,7 @@ namespace
         if (ico)
         {
             const float is = titleFs + 3.f;
-            dl->AddImage((ImTextureID)g.iconTex, ImVec2(p.x, p.y + (titleH - is) * 0.5f), ImVec2(p.x + is, p.y + (titleH + is) * 0.5f));
+            dl->AddImage((ImTextureID)iconTex, ImVec2(p.x, p.y + (titleH - is) * 0.5f), ImVec2(p.x + is, p.y + (titleH + is) * 0.5f));
         }
         Gw2Ui::LabelDL(dl, ImVec2(titleX, p.y), ImVec2(titleX + titleW, p.y + titleH), title,
                        hAlign, Gw2Ui::VAlign::Middle,
@@ -73,9 +80,9 @@ namespace
     }
 }
 
-void DashW::RouteArrow(App& app, float w)
+void DashW::RouteArrow(App &app, float w)
 {
-    const GuidanceSnapshot& g = app.state.guidanceSnapshot;
+    const GuidanceSnapshot &g = app.state.guidanceSnapshot;
     if (!g.active)
     {
         Gw2Ui::Label("No active route.", Gw2Ui::kTextDim, false, nullptr, 14.f);
@@ -92,13 +99,14 @@ void DashW::RouteArrow(App& app, float w)
     const float h = stack ? (arrowSize + gap * 0.5f + textH) : std::max(arrowSize, textH);
 
     const ImVec2 p = ImGui::GetCursorScreenPos();
-    ImGui::InvisibleButton("##routeArrowBtn", ImVec2(w, h));   // reserve the row AND catch a right-click for the arrow menu
+    ImGui::InvisibleButton("##routeArrowBtn", ImVec2(w, h)); // reserve the row AND catch a right-click for the arrow menu
     const bool menuOpenNow = ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Right);
-    if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-    ImDrawList* dl = ImGui::GetWindowDrawList();
+    if (ImGui::IsItemHovered())
+        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    ImDrawList *dl = ImGui::GetWindowDrawList();
 
-    const Render::DirectIndicatorStyle dstyle{ app.config.wRouteArrowChevron, app.config.wRouteArrowPing,
-                                               app.config.wRouteArrowEverySecs, app.config.wRouteArrowShowSecs };
+    const Render::DirectIndicatorStyle dstyle{app.config.wRouteArrowChevron, app.config.wRouteArrowPing,
+                                              app.config.wRouteArrowEverySecs, app.config.wRouteArrowShowSecs};
     if (stack)
     {
         Render::DrawRouteArrow(dl, ImVec2(p.x + w * 0.5f, p.y + arrowSize * 0.5f), arrowSize, g, app.config.wRouteArrowDirect, dstyle);
@@ -117,5 +125,6 @@ void DashW::RouteArrow(App& app, float w)
                           app.state.activeContent == ContentType::Farming,
                           app.state.activeContent == ContentType::Fishing, /*inWorld*/ false, nodes);
     const int id = Gw2Ui::ContextMenuTree("##routeArrowMenu", nodes, menuOpenNow);
-    if (id >= 0) QuickMenu::ArrowDispatch(app, id);
+    if (id >= 0)
+        QuickMenu::ArrowDispatch(app, id);
 }

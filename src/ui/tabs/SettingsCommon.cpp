@@ -2,7 +2,6 @@
 #include "ui/SettingsWindow.h"
 #include "ui/UiCommon.h"
 #include "app/App.h"
-#include "app/Glue.h"
 #include "Shared.h"
 #include "util/Draw.h"
 #include "util/Json.h"
@@ -36,12 +35,13 @@
 
 // Draw a status line CENTERED across the current content width (wraps if long), as a small styled banner.
 // Used for the Story / Zones tab top status text (was small + left-aligned) so it reads as a heading.
-void CenteredLabel(const char* text, ImU32 color, float size, float weight, bool stroke)
+void CenteredLabel(const char *text, ImU32 color, float size, float weight, bool stroke)
 {
-    if (!text || !*text) return;
-    const float  w = ImGui::GetContentRegionAvail().x;
+    if (!text || !*text)
+        return;
+    const float w = ImGui::GetContentRegionAvail().x;
     const ImVec2 p = ImGui::GetCursorScreenPos();
-    const float  h = Gw2Ui::MeasureWrappedHeight(text, size, w);
+    const float h = Gw2Ui::MeasureWrappedHeight(text, size, w);
     Gw2Ui::LabelIn(ImVec2(p.x, p.y), ImVec2(p.x + w, p.y + h), text,
                    Gw2Ui::HAlign::Center, Gw2Ui::VAlign::Top, color, stroke, nullptr, size, w, weight);
     ImGui::Dummy(ImVec2(w, h));
@@ -49,14 +49,15 @@ void CenteredLabel(const char* text, ImU32 color, float size, float weight, bool
 
 // Left-aligned wrapped help/description paragraph (the recurring settings prose block). One implementation so
 // every section's intro/help text wraps + sizes identically instead of re-deriving the measure/Dummy/LabelIn.
-void SettingsParagraph(const char* text, ImU32 color, float size)
+void SettingsParagraph(const char *text, ImU32 color, float size)
 {
-    if (!text || !*text) return;
+    if (!text || !*text)
+        return;
     // Wrap to the current card's inner width when inside a card (CardInnerWidth == GetContentRegionAvail when
     // not in a card), so paragraph text never overruns the card's right border.
-    const float  w = Gw2Ui::CardInnerWidth();
+    const float w = Gw2Ui::CardInnerWidth();
     const ImVec2 p = ImGui::GetCursorScreenPos();
-    const float  h = Gw2Ui::MeasureWrappedHeight(text, size, w);
+    const float h = Gw2Ui::MeasureWrappedHeight(text, size, w);
     ImGui::Dummy(ImVec2(w, h));
     Gw2Ui::LabelIn(ImVec2(p.x, p.y), ImVec2(p.x + w, p.y + h), text,
                    Gw2Ui::HAlign::Left, Gw2Ui::VAlign::Top, color, false, nullptr, size, w);

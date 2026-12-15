@@ -1,7 +1,7 @@
 #include "ui/GuideViewer.h"
 #include "ui/UiCommon.h"
 #include "app/App.h"
-#include "app/Glue.h"
+#include "app/RuntimeStatus.h"
 #include "Shared.h"
 #include "util/Draw.h"
 #include "guide/Completion.h"
@@ -104,10 +104,10 @@ void DrawGuideWindow(App &app)
         return;
 
     ImGui::SetNextWindowBgAlpha(std::clamp((float)app.config.panelOpacity / 100.f, 0.05f, 1.f));
-    // The STEP/TRAVEL view is USER-RESIZABLE (persisted app.config.viewerW/H; drag the corner). The short modes
+    // The STEP/TRAVEL view is USER-RESIZABLE (persisted app.config.viewerW/H, drag the corner). The short modes
     // (Complete / Recommend / Dungeon) AUTO-FIT to content with a locked width - Sizes those
     // to the items, no dead space. When re-entering Step after a short mode (which auto-shrank the window),
-    // restore the saved size once; afterwards ImGui owns the size and we read the drag back out below.
+    // restore the saved size once, afterwards ImGui owns the size and we read the drag back out below.
     static ViewerMode s_prevMode = ViewerMode::Message;
     static int s_prevStyle = 0;
     static float s_prevScale = 1.f;
@@ -127,10 +127,7 @@ void DrawGuideWindow(App &app)
 
     ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoCollapse |
                              ImGuiWindowFlags_NoFocusOnAppearing;
-    const bool mapAssistInputPassthrough =
-        IsMapOpen() && app.state.mapAssist.active &&
-        (app.state.mapAssist.panRequested || app.state.mapAssist.waitingForReadback ||
-         app.state.mapAssist.centerConfirmWaiting);
+    const bool mapAssistInputPassthrough = IsMapOpen() && app.state.mapAssist.Assisting();
     if (mapAssistInputPassthrough)
         flags |= ImGuiWindowFlags_NoInputs;
 
@@ -168,7 +165,7 @@ void DrawGuideWindow(App &app)
     if (ImGui::Begin("##tcguide", nullptr, flags))
     {
         const float localViewerScale = std::clamp(app.config.viewerScale, 0.70f, 1.30f);
-        Gw2Ui::PushTextScale(localViewerScale); // global scale is applied by Gw2Ui; this is the viewer's local zoom
+        Gw2Ui::PushTextScale(localViewerScale); // global scale is applied by Gw2Ui, this is the viewer's local zoom
         const float op = std::clamp((float)app.config.panelOpacity / 100.f, 0.05f, 1.f);
         const int bgA = (int)std::round(150.f + 90.f * op);
         const ImVec2 wp = ImGui::GetWindowPos();
@@ -178,7 +175,7 @@ void DrawGuideWindow(App &app)
                            IM_COL32(2, 4, 4, std::min(255, bgA + 10)),
                            IM_COL32(142, 108, 54, 150), rich);
 
-        // Every in-game mode renders through the selected per-style viewer; the header / list area / detail
+        // Every in-game mode renders through the selected per-style viewer, the header / list area / detail
         // card each adapt by mode (Message is gated out before Begin). One path for Step / Travel /
         // Complete / Recommend / Dungeon.
         const int total = (int)app.state.zone.Steps.size();
@@ -210,7 +207,7 @@ void DrawGuideWindow(App &app)
 
             // Visible resize-grip affordance at both bottom corners. The native ImGui grips are occluded by the
             // detail-card child windows (children render after the parent), so draw our own on the foreground draw
-            // list (above the children); the native corner/edge resize still does the actual work.
+            // list (above the children), the native corner/edge resize still does the actual work.
             ImDrawList *fdl = ImGui::GetForegroundDrawList();
             const float g = 14.f * vs;
             auto grip = [&](float cx, bool mirror)
@@ -347,85 +344,47 @@ static bool TravelAnchorInActiveZone(App &app, float &cx, float &cy, uint32_t &m
     return true;
 }
 
-static bool StartMapAssistPoint(App &app, uint32_t mapId, float cx, float cy, const std::string &label,
-                                MapAssistMode mode, bool waypointTarget, bool waypointKnown,
-                                const std::string &stepId, const std::string &waypointLink,
-                                bool stepConfirmedAtStart, bool clearTravel)
+// All callers hand off an owned request. A displayed objective can differ
+// from the actual waypoint used for the travel offer.
+static void StartMapAssist(App &app, MapAssistTarget target)
 {
-    if (mapId == 0 || !std::isfinite(cx) || !std::isfinite(cy))
-        return false;
-    // (0,0) is the continent ORIGIN -- the map's top-left corner -- never a real objective. It only ever
-    // arrives from an unresolved anchor, and panning there drags the map into the corner until it clamps.
-    if (cx == 0.f && cy == 0.f)
-        return false;
-    if (clearTravel)
+    if (!target.ValidDestination())
+    {
+        app.state.mapAssist = {};
+        ViewerAlert("No map location is available for this target.");
+        return;
+    }
+    target.character = app.state.currentChar;
+    target.stepConfirmedAtStart = !target.stepId.empty() && app.progress.IsConfirmed(target.character, target.stepId);
+    target.waypointKnown = !target.waypointStepId.empty() &&
+                           app.progress.IsConfirmed(target.character, target.waypointStepId);
+    const double now = MapAssistTarget::Now();
+    const auto &previous = app.state.mapAssist;
+    const bool opening = previous.AwaitingMap(now);
+    const bool toggle = target.Start(now, IsMapOpen(), opening, app.config.mapAssistFocusProbe,
+                                     app.config.mapAssistClickWaypoint);
+    if (target.mode == MapAssistMode::ShowOnly && !target.stepId.empty())
         app.travel.Clear();
-
-    MapAssistTarget target{};
-    target.active = true;
-    target.mode = mode;
-    target.panRequested = true;
-    target.mapId = mapId;
-    target.cx = cx;
-    target.cy = cy;
-    target.waypointTarget = waypointTarget;
-    target.waypointKnown = waypointKnown;
-    target.stepConfirmedAtStart = stepConfirmedAtStart;
-    target.stepId = stepId;
-    target.waypointLink = waypointLink;
-    target.label = label;
-    target.focusProbeRequested = app.config.mapAssistFocusProbe;
-    target.waypointClickRequested = mode == MapAssistMode::Travel && app.config.mapAssistClickWaypoint &&
-                                    target.waypointTarget && target.waypointKnown;
-    target.waypointClickStatus = mode == MapAssistMode::ShowOnly ? "show only" : !target.waypointTarget      ? "not waypoint"
-                                                                             : !target.waypointKnown         ? "locked"
-                                                                             : target.waypointClickRequested ? "armed"
-                                                                                                             : "disabled";
-    target.nextPanTime = ImGui::GetTime() + (target.focusProbeRequested ? 0.06 : 0.04);
-    target.panStatus = "queued";
+    bool opened = !toggle;
+    if (toggle && Runtime::FocusedGameWindow() && !TextboxHasFocus() && !ImGui::GetIO().WantTextInput &&
+        APIDefs && APIDefs->GameBinds_InvokeAsync &&
+        (!APIDefs->GameBinds_IsBound || APIDefs->GameBinds_IsBound(GB_MapToggle)))
+    {
+        APIDefs->GameBinds_InvokeAsync(GB_MapToggle, 90);
+        opened = true;
+    }
     app.state.mapAssist = target;
 
-    bool opened = IsMapOpen();
-    if (!opened && APIDefs && APIDefs->GameBinds_InvokeAsync)
-    {
-        const bool mapBound = !APIDefs->GameBinds_IsBound || APIDefs->GameBinds_IsBound(GB_MapToggle);
-        if (mapBound)
-        {
-            APIDefs->GameBinds_InvokeAsync(GB_MapToggle, 90);
-            opened = true;
-        }
-    }
-
     if (!opened)
-        ViewerAlert("Target set. Map toggle is not bound.");
-    else if (target.waypointClickRequested)
+        ViewerAlert("Target set. Open the map manually.");
+    else if (target.clickArmed)
         ViewerAlert("Map target set - panning to confirmed waypoint.");
-    else if (target.waypointTarget && !target.waypointKnown)
+    else if (target.mode == MapAssistMode::Travel && !target.waypointKnown)
         ViewerAlert("Map target set - waypoint is not confirmed for travel.");
-    else if (!waypointLink.empty())
+    else if (target.mode == MapAssistMode::Travel)
         ViewerAlert(app.config.mapAssistFocusProbe ? "Map target set - probing recenter, then panning." : "Map target set - panning to waypoint.");
     else
         ViewerAlert("Target set on map.");
-
-    return opened;
-}
-
-static bool StartMapAssistStep(App &app, const Step &selectedStep, const Step &assistStep,
-                               const std::string &waypointLink, bool selectObjective,
-                               MapAssistMode mode, bool clearTravel)
-{
-    if (selectedStep.StepId.empty() || assistStep.StepId.empty())
-        return false;
-    if (selectObjective)
-        app.state.manualTarget = selectedStep.StepId;
-
-    const bool waypointTarget = assistStep.Type == "waypoint";
-    const bool waypointKnown = waypointTarget && app.progress.IsConfirmed(app.state.currentChar, assistStep.StepId);
-    const bool confirmedAtStart = app.progress.IsConfirmed(app.state.currentChar, selectedStep.StepId);
-    return StartMapAssistPoint(app, app.state.zone.MapId, assistStep.CX, assistStep.CY,
-                               assistStep.Name.empty() ? selectedStep.Name : assistStep.Name,
-                               mode, waypointTarget, waypointKnown, selectedStep.StepId,
-                               waypointLink, confirmedAtStart, clearTravel);
 }
 
 static bool StartManualTravelChoiceForStep(App &app, const Step &step);
@@ -437,12 +396,11 @@ static void ShowStepTargetOnly(App &app, const Step &step)
     if (step.StepId.empty())
         return;
     app.state.manualTarget = step.StepId;
-    StartMapAssistPoint(app, app.state.zone.MapId, step.CX, step.CY,
-                        step.Name.empty() ? step.Type : step.Name,
-                        MapAssistMode::ShowOnly, false, false, step.StepId,
-                        WaypointLinkForStep(step),
-                        app.progress.IsConfirmed(app.state.currentChar, step.StepId),
-                        true);
+    MapAssistTarget target(app.state.zone.MapId, step.CX, step.CY, step.Name.empty() ? step.Type : step.Name);
+    target.stepId = step.StepId;
+    if (step.Type == "waypoint")
+        target.waypointLink = WaypointLinkForStep(step);
+    StartMapAssist(app, std::move(target));
 }
 
 void CopyWaypointForStep(App &app, const Step &step)
@@ -768,16 +726,7 @@ static bool BuildRouteTransitionTravelOffer(App &app, const Step &targetStep, co
     const int targetTrailIndex = TargetTrailIndex(app, targetXz, targetStep.TrailIndex);
     const float playerDistance = RouteModeDistanceToTarget(app, playerXz, targetXz, targetTrailIndex);
 
-    struct Choice
-    {
-        std::string name;
-        std::string link;
-        std::string stepId;
-        uint32_t mapId = 0;
-        float cx = 0.f;
-        float cy = 0.f;
-        float dist = 0.f;
-    };
+    using Choice = WaypointTravelOffer::Choice;
     std::vector<Choice> choices;
     choices.reserve(tr.Links.size());
     int skippedLocked = 0;
@@ -833,25 +782,12 @@ static bool BuildRouteTransitionTravelOffer(App &app, const Step &targetStep, co
     out.targetCy = targetStep.CY;
     out.routeTransitionId = tr.Id;
     out.routeTransitionMessage = tr.Message;
-    out.waypointChoice = 0;
+    out.waypointChoices = std::move(choices);
+    // An authored choice requires user approval even if only one link is currently useful.
     out.routeChoiceRequired = tr.Links.size() > 1;
-    out.waypointChoiceNames.clear();
-    out.waypointChoiceLinks.clear();
-    for (const Choice &c : choices)
-    {
-        out.waypointChoiceNames.push_back(c.name);
-        out.waypointChoiceLinks.push_back(c.link);
-    }
-    const Choice &best = choices.front();
-    out.waypointStepId = best.stepId;
-    out.waypointName = best.name;
-    out.waypointLink = best.link;
-    out.waypointMapId = best.mapId;
-    out.waypointCx = best.cx;
-    out.waypointCy = best.cy;
     out.playerDistance = playerDistance;
-    out.waypointDistance = best.dist;
-    out.savedDistance = playerDistance - best.dist;
+    out.SelectWaypoint(0);
+    const auto &best = out.waypointChoices.front();
     SetTravelOfferDebug(out, "offered: Lady route transfer %s for %s via %s current %.0fm after %.0fm",
                         tr.Id.c_str(), targetStep.Name.c_str(), best.name.c_str(), playerDistance, best.dist);
     return true;
@@ -890,7 +826,7 @@ static std::string ActiveTravelEvalKey(App &app)
 // map" button, AND the map pins all pick the SAME waypoint (no more current-zone-vs-cross-zone mismatch). Fills
 // the goal + waypoint + approximate Current/After/Saved metrics. Returns false if no confirmed hop resolves
 // (the caller then shows the thin "routes you there" card / the destination only). Sets only the target +
-// waypoint fields; the caller owns active/manualChoice/openRequested.
+// waypoint fields, the caller owns active/manualChoice/openRequested.
 static bool BuildKnownTravelOffer(App &app, WaypointTravelOffer &out)
 {
     if (!app.travel.Active() || !MumbleLink || !app.state.zone.HasRects)
@@ -987,7 +923,7 @@ static void ShowOfferTargetOnly(App &app, const WaypointTravelOffer &offer)
 
 // The TRUE travel destination (the personal spot, or the destination zone's entry), regardless of zone --
 // for "Show target", which must reveal where you're GOING, not the in-zone connector the arrow routes you
-// through. (TravelAnchorInActiveZone stays for the in-zone pin/panel; this is purely for showing the goal.)
+// through. (TravelAnchorInActiveZone stays for the in-zone pin/panel, this is purely for showing the goal.)
 static bool TravelDestinationPoint(App &app, float &cx, float &cy, uint32_t &mapId, std::string &label)
 {
     if (!app.travel.Active())
@@ -1009,8 +945,7 @@ static bool TravelDestinationPoint(App &app, float &cx, float &cy, uint32_t &map
 static void ShowDestinationPointOnMap(App &app, float cx, float cy, uint32_t destMapId, const std::string &label)
 {
     const uint32_t curMap = app.state.zone.MapId;
-    StartMapAssistPoint(app, curMap != 0 ? curMap : destMapId, cx, cy, label, MapAssistMode::ShowOnly,
-                        false, false, std::string(), std::string(), false, false);
+    StartMapAssist(app, {curMap ? curMap : destMapId, cx, cy, label});
 }
 
 static void ShowActiveTravelTargetOnly(App &app)
@@ -1129,7 +1064,7 @@ void OpenChatWaypointTravel(App &app, float cx, float cy)
 
 // A clicked search/atlas/waypoint-list result -> the SAME personal-target + distance-gated card path the chat
 // waypoint uses, but driven by the result's own data (so a waypoint travels via its exact chat code). Zones are
-// handled by OpenZoneTravelChoice; this covers the 5 objective kinds.
+// handled by OpenZoneTravelChoice, this covers the 5 objective kinds.
 void TravelToLocation(App &app, const std::string &type, uint32_t mapId, float cx, float cy,
                       const std::string &name, const std::string &chatLink)
 {
@@ -1391,28 +1326,9 @@ static void CooldownWaypointTravelOffer(App &app, const std::string &stepId)
     cd[stepId] = now + kWaypointTravelOfferCooldownSeconds;
 }
 
-static void ApplySelectedWaypointChoice(App &app, WaypointTravelOffer &offer)
-{
-    if (offer.waypointChoiceLinks.empty())
-        return;
-    const int idx = std::clamp(offer.waypointChoice, 0, (int)offer.waypointChoiceLinks.size() - 1);
-    offer.waypointLink = offer.waypointChoiceLinks[idx];
-    if (idx < (int)offer.waypointChoiceNames.size())
-        offer.waypointName = offer.waypointChoiceNames[idx];
-    if (const Step *wp = FindWaypointByChatLink(app, offer.waypointLink))
-    {
-        offer.waypointStepId = wp->StepId;
-        offer.waypointName = offer.waypointName.empty() ? wp->Name : offer.waypointName;
-        offer.waypointMapId = app.state.zone.MapId;
-        offer.waypointCx = wp->CX;
-        offer.waypointCy = wp->CY;
-    }
-}
-
 static void AcceptWaypointTravelOffer(App &app)
 {
     WaypointTravelOffer &offer = app.state.travelOffer;
-    ApplySelectedWaypointChoice(app, offer);
     // Cooldown the step/target so the AUTOMATIC generator doesn't immediately re-pop the card for the waypoint
     // we just travelled to. This applies to manual accepts too: manual clicks bypass the cooldown CHECK, so it
     // only suppresses the auto re-offer, never a future manual click. (Skipping it for manualChoice was the
@@ -1425,23 +1341,15 @@ static void AcceptWaypointTravelOffer(App &app)
 
     if (!offer.waypointStepId.empty() || !offer.waypointLink.empty())
     {
-        // Pan + click the resolved hop. A closer-OBJECTIVE (Step) offer keeps its waypoint AND target in the
-        // active zone -> the step assist. Otherwise (TRAVEL: zone or personal) the hop may be in ANOTHER zone;
-        // the open world map is one continent, so pan with the CURRENT map id (satisfies the map-assist same-map
-        // guard) and let the assist run to wherever the waypoint is. The player still confirms in-game.
-        const Step *inActive = FindStepById(app.state.zone, offer.waypointStepId);
-        const Step *tgtStep = offer.targetKind == TravelOfferTargetKind::Step ? FindStepById(app.state.zone, offer.targetStepId) : nullptr;
-        if (inActive && tgtStep)
-            StartMapAssistStep(app, *tgtStep, *inActive, WaypointLinkForStep(*inActive), false, MapAssistMode::Travel, false);
-        else
-        {
-            const uint32_t guardMap = app.state.zone.MapId != 0 ? app.state.zone.MapId : offer.waypointMapId;
-            const float cx = inActive ? inActive->CX : offer.waypointCx;
-            const float cy = inActive ? inActive->CY : offer.waypointCy;
-            StartMapAssistPoint(app, guardMap, cx, cy,
-                                offer.waypointName.empty() ? offer.targetName : offer.waypointName,
-                                MapAssistMode::Travel, true, true, offer.waypointStepId, offer.waypointLink, true, false);
-        }
+        // The guard follows the player, even when the destination is across a zone boundary.
+        const auto guardMap = app.state.zone.MapId ? app.state.zone.MapId : CurrentMapId();
+        MapAssistTarget target(guardMap, offer.waypointCx, offer.waypointCy,
+                               offer.waypointName.empty() ? offer.targetName : offer.waypointName);
+        target.mode = MapAssistMode::Travel;
+        target.stepId = offer.targetStepId;
+        target.waypointStepId = offer.waypointStepId;
+        target.waypointLink = offer.waypointLink;
+        StartMapAssist(app, std::move(target));
     }
     offer.active = false;
     offer.openRequested = false;
@@ -1464,7 +1372,8 @@ enum class TravelMetricIcon
 
 static std::string TrimCopy(std::string s)
 {
-    auto isSpace = [](unsigned char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; };
+    auto isSpace = [](unsigned char c)
+    { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; };
     while (!s.empty() && isSpace((unsigned char)s.front()))
         s.erase(s.begin());
     while (!s.empty() && isSpace((unsigned char)s.back()))
@@ -1661,11 +1570,7 @@ static TravelOfferPromptResult DrawTravelOfferPromptCard(WaypointTravelOffer &of
     const float buttonH = 30.f;
     const float buttonGap = 12.f;
 
-    const int choiceIdx = offer.waypointChoiceLinks.empty() ? 0 : std::clamp(offer.waypointChoice, 0, (int)offer.waypointChoiceLinks.size() - 1);
-    const std::string selectedChoiceName = (!offer.waypointChoiceNames.empty() && choiceIdx < (int)offer.waypointChoiceNames.size())
-                                               ? offer.waypointChoiceNames[choiceIdx]
-                                               : offer.waypointName;
-    const std::string waypointName = selectedChoiceName.empty() ? "the nearest waypoint" : selectedChoiceName;
+    const std::string waypointName = offer.waypointName.empty() ? "the nearest waypoint" : offer.waypointName;
     const std::string targetName = offer.targetName.empty() ? "the next objective" : offer.targetName;
     const bool routeTransfer = offer.targetKind == TravelOfferTargetKind::RouteTransition;
     const bool hasMetrics = !offer.waypointName.empty() || routeTransfer; // a prospective zone target has no closer-waypoint metrics
@@ -1686,14 +1591,14 @@ static TravelOfferPromptResult DrawTravelOfferPromptCard(WaypointTravelOffer &of
     else if (!hasMetrics)
     {
         char body[384];
-        std::snprintf(body, sizeof(body), "Start guided travel to %s. Travel routes you there; Show target reveals it on the map.",
+        std::snprintf(body, sizeof(body), "Start guided travel to %s. Travel routes you there, Show target reveals it on the map.",
                       targetName.c_str());
         bodyText = body;
     }
     else if (offer.manualChoice)
     {
         char body[384];
-        std::snprintf(body, sizeof(body), "This is closer to %s. Travel opens the waypoint confirmation; Show target just pans to your destination.",
+        std::snprintf(body, sizeof(body), "This is closer to %s. Travel opens the waypoint confirmation, Show target just pans to your destination.",
                       targetName.c_str());
         bodyText = body;
     }
@@ -1762,14 +1667,13 @@ static TravelOfferPromptResult DrawTravelOfferPromptCard(WaypointTravelOffer &of
             const char *preview = waypointName.c_str();
             if (ImGui::BeginCombo("##route_transfer_choice", preview))
             {
-                for (int i = 0; i < (int)offer.waypointChoiceLinks.size(); ++i)
+                for (int i = 0; i < (int)offer.waypointChoices.size(); ++i)
                 {
-                    const std::string label = (i < (int)offer.waypointChoiceNames.size() && !offer.waypointChoiceNames[i].empty())
-                                                  ? offer.waypointChoiceNames[i]
-                                                  : offer.waypointChoiceLinks[i];
+                    const auto &choice = offer.waypointChoices[i];
+                    const auto &label = choice.name.empty() ? choice.link : choice.name;
                     const bool selected = offer.waypointChoice == i;
                     if (ImGui::Selectable(label.c_str(), selected))
-                        offer.waypointChoice = i;
+                        offer.SelectWaypoint(i);
                     if (selected)
                         ImGui::SetItemDefaultFocus();
                 }
@@ -1918,9 +1822,9 @@ static void DrawTargetSwitchPrompt(App &app)
 
 // Auto-travel: should this offer skip TC's prompt card and go straight to the Travel action (open map + pan,
 // and click-if-enabled)? Classified purely from the offer's existing fields -- no card is shown. The in-game
-// teleport confirmation is UNAFFECTED: AcceptWaypointTravelOffer only pans + optionally clicks; the player
-// still confirms the teleport. Source map: !manual+Step = the auto closer-waypoint pop-up; !manual+Personal =
-// the auto personal (Alt+click) target; manual+ZoneTravel = a "Travel here" zone/recommend click; manual+other
+// teleport confirmation is UNAFFECTED: AcceptWaypointTravelOffer only pans + optionally clicks, the player
+// still confirms the teleport. Source map: !manual+Step = the auto closer-waypoint pop-up, !manual+Personal =
+// the auto personal (Alt+click) target, manual+ZoneTravel = a "Travel here" zone/recommend click, manual+other
 // = the viewer's "Show on map" action button.
 static bool AutoTravelEnabledFor(const App &app, const WaypointTravelOffer &offer)
 {
@@ -1964,7 +1868,6 @@ void DrawWaypointTravelOffer(App &app)
         AcceptWaypointTravelOffer(app);
     else if (result == TravelOfferPromptResult::ShowTarget)
     {
-        ApplySelectedWaypointChoice(app, offer);
         ShowOfferTargetOnly(app, offer);
         offer.active = false;
         offer.openRequested = false;

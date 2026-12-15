@@ -7,6 +7,7 @@
 #include "ui/Effect.h"
 
 #include <imgui.h>
+#include <imgui_internal.h>
 #include <algorithm>
 #include <cctype>
 #include <cfloat>
@@ -72,10 +73,27 @@ namespace
     // begin/end state
     int s_ncol = 0;
     bool s_font = false;
-    // Escape-to-close: s_escClosable is published each frame (true while a Gw2Ui window is focused) for the
-    // Nexus WndProc to read; s_escRequest is set by the WndProc after it consumes an Escape, actioned in BeginWindow.
-    bool s_escClosable = false;
-    bool s_escRequest = false;
+    ImGuiID closeOwner = 0, closeRequest = 0;
+    std::vector<ImGuiID> overlays;
+
+    // Only popups opened at the root of one of our own overlays are ours
+    // to dismiss. Never clear another addon's or the host's popup stack.
+    void RetireOverlays(bool reset)
+    {
+        auto &g = *ImGui::GetCurrentContext();
+        for (auto id : overlays)
+        {
+            if (g.OpenPopupStack.empty())
+                break;
+            if (g.OpenPopupStack[0].OpenParentId != id)
+                continue;
+            const auto *w = ImGui::FindWindowByID(id);
+            if (reset || !w || !w->Active)
+                ImGui::ClosePopupToLevel(0, false);
+        }
+        if (reset)
+            overlays.clear();
+    }
 }
 
 bool Gw2Ui::BeginWindow(const char *id, bool *open, const char *title, const char *subtitle,
@@ -83,7 +101,8 @@ bool Gw2Ui::BeginWindow(const char *id, bool *open, const char *title, const cha
 {
     const bool resizable = (ioW && ioH);
     const float ui = GlobalScale();
-    auto S = [ui](float v) { return v * ui; };
+    auto S = [ui](float v)
+    { return v * ui; };
     ImGuiWindowFlags flags =
         ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize |
         ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoBackground;
@@ -118,20 +137,11 @@ bool Gw2Ui::BeginWindow(const char *id, bool *open, const char *title, const cha
         return false;
     }
 
-    // Escape closes the window (parity with the game/Nexus windows). The press must also be CONSUMED so it
-    // doesn't reach the game (Escape menu) or Nexus -- which a render-thread key read can't do. So the Nexus
-    // WndProc (entry.cpp) consumes Escape whenever a Gw2Ui window is focused (WindowEatsEscape) and calls
-    // RequestEscapeClose; we action that here. During a keybind capture / textbox the press is still consumed
-    // (no menu) but the assigner's own Esc-cancel / the textbox handle it instead of closing the window.
-    if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows))
+    if (open && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows))
     {
-        s_escClosable = true;
-        if (s_escRequest)
-        {
-            s_escRequest = false;
-            if (open && !s_kbCapturing && !ImGui::GetIO().WantTextInput)
-                *open = false;
-        }
+        closeOwner = ImGui::GetCurrentWindow()->ID;
+        if (closeOwner == closeRequest && !ImGui::GetIO().WantTextInput)
+            *open = false;
     }
 
     const ImVec2 wp = ImGui::GetWindowPos();
@@ -168,18 +178,18 @@ bool Gw2Ui::BeginWindow(const char *id, bool *open, const char *title, const cha
     const T trTex = active ? File("data\\textures\\ui\\window-topright-active.png") : File("data\\textures\\ui\\window-topright.png");
     const float trW = S(trTex.w > 0.f ? trTex.w : 128.f), trH = S(trTex.h > 0.f ? trTex.h : 64.f);
     const float lbH = S(tlTex.h > 0.f ? tlTex.h : 64.f);
-    const float rbX = W - trW + S(kRtbHOff);                   // 902-128+16 = 790
-    const float rbY = S(-kTbVOff);                             // -11
-    const float lbX = S(-kLtbHOff);                            // -2
-    const float lbW = rbX - lbX;                              // span fully to the right cap -> no gap at any width
+    const float rbX = W - trW + S(kRtbHOff);                        // 902-128+16 = 790
+    const float rbY = S(-kTbVOff);                                  // -11
+    const float lbX = S(-kLtbHOff);                                 // -2
+    const float lbW = rbX - lbX;                                    // span fully to the right cap -> no gap at any width
     const float lbU1 = (lbW < S(kBgTex)) ? (lbW / S(kBgTex)) : 1.f; // default: sample the left ~790px 1:1; wider: stretch the full texture
-    const float lbBottom = rbY + lbH;                         // -11 + 64 = 53
+    const float lbBottom = rbY + lbH;                               // -11 + 64 = 53
 
     // 3) Sidebar bounds + PaintSideBar (solid black over the active region, fade below, split line).
-    const float sideBarTop = lbBottom - S(kTbVOff);                 // 53 - 11 = 42
-    const float sideBarHeight = S(kTabVOff + kTabH * (float)tabCount); // 40 + 50*n
+    const float sideBarTop = lbBottom - S(kTbVOff);                      // 53 - 11 = 42
+    const float sideBarHeight = S(kTabVOff + kTabH * (float)tabCount);   // 40 + 50*n
     const float saX = lbX + S(kSideOff), saY = sideBarTop - S(kSideOff); // (1, 39)
-    const float localSideH = H - sideBarTop;                        // 638
+    const float localSideH = H - sideBarTop;                             // 638
     const float inaY = saY + sideBarHeight;
     const float inaBottom = inaY + (localSideH - sideBarHeight); // = saY + localSideH = 677
     dl->AddRectFilled(P(saX, saY), P(saX + S(kSideW), saY + sideBarHeight), IM_COL32(0, 0, 0, 255));
@@ -206,7 +216,7 @@ bool Gw2Ui::BeginWindow(const char *id, bool *open, const char *title, const cha
         ImFont *big = (NexusLink && NexusLink->FontBig) ? (ImFont *)NexusLink->FontBig : ImGui::GetFont();
         ImFont *sf = (NexusLink && NexusLink->Font) ? (ImFont *)NexusLink->Font : big;
         const float titleX = lbX + S(kTitleOff); // -2 + 80 = 78 (emblem space)
-        const float cenY = rbY + lbH * 0.5f;  // title bar vertical centre = 21
+        const float cenY = rbY + lbH * 0.5f;     // title bar vertical centre = 21
         const float bigFs = big ? big->FontSize * ui : 0.f;
         const float sfFs = sf ? sf->FontSize * ui : 0.f;
         if (big)
@@ -344,7 +354,7 @@ bool Gw2Ui::BeginWindow(const char *id, bool *open, const char *title, const cha
     constexpr float kContentRightInset = kWinW - kContentX - 821.f;  // 21
     constexpr float kContentBottomInset = kWinH - kContentY - 572.f; // 62
     ImGui::SetCursorScreenPos(P(S(kContentX), S(kContentY)));
-    ImGui::BeginChild("##tc_content",
+    Gw2Ui::BeginChild("##tc_content",
                       ImVec2(W - S(kContentX) - S(kContentRightInset), H - S(kContentY) - S(kContentBottomInset)),
                       false, ImGuiWindowFlags_NoBackground);
     return true;
@@ -451,13 +461,69 @@ bool Gw2Ui::ColumnBorder(const char *id, float x, float y, float height,
     return changed;
 }
 
-// Escape-to-close plumbing (see header). NewFrameEscReset clears the per-frame "focused" flag so a closed
-// window stops eating Escape; BeginWindow re-sets it while focused. The WndProc reads WindowEatsEscape and,
-// when it consumes an Escape, calls RequestEscapeClose for BeginWindow to action.
-void Gw2Ui::NewFrameEscReset() { s_escClosable = false; }
-bool Gw2Ui::WindowEatsEscape() { return s_escClosable; }
-bool Gw2Ui::KeybindCaptureActive() { return s_kbCapturing != nullptr; }
-void Gw2Ui::RequestEscapeClose() { s_escRequest = true; }
+void Gw2Ui::BeginInteractions(bool reset)
+{
+    closeOwner = closeRequest = 0;
+    if (reset)
+        RetireOverlays(true);
+    detail::BeginControlFrame(reset);
+}
+
+void Gw2Ui::RequestClose(ImGuiID window) { closeRequest = window; }
+
+Gw2Ui::Interaction Gw2Ui::EndInteractions()
+{
+    const auto &g = *ImGui::GetCurrentContext();
+    RetireOverlays(false);
+    const ImGuiID focused = g.NavWindow ? g.NavWindow->RootWindow->ID : 0;
+    return {closeOwner == focused ? closeOwner : 0, detail::EndControlFrame(),
+            g.WantTextInputNextFrame == 1 || g.IO.WantTextInput, !g.OpenPopupStack.empty()};
+}
+
+bool Gw2Ui::BeginOverlay(const char *id, ImVec2 pos, ImVec2 size, ImGuiWindowFlags extra)
+{
+    ImGui::SetNextWindowPos(ImVec2(std::round(pos.x), std::round(pos.y)));
+    ImGui::SetNextWindowSize(ImVec2(std::max(1.f, std::round(size.x)), std::max(1.f, std::round(size.y))));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(1, 1));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.f);
+    const bool visible = ImGui::Begin(id, nullptr, extra | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoBackground);
+    ImGui::PopStyleVar(3);
+    const ImGuiID owner = ImGui::GetCurrentWindow()->ID;
+    if (std::find(overlays.begin(), overlays.end(), owner) == overlays.end())
+        overlays.push_back(owner);
+    return visible;
+}
+
+bool Gw2Ui::BeginChild(const char *id, ImVec2 size, bool border, ImGuiWindowFlags flags)
+{
+    if ((ImGui::GetCurrentWindow()->Flags & ImGuiWindowFlags_NoInputs) == ImGuiWindowFlags_NoInputs)
+        flags |= ImGuiWindowFlags_NoInputs;
+    return ImGui::BeginChild(id, size, border, flags);
+}
+
+bool Gw2Ui::PointerBlocked(ImVec2 point)
+{
+    // Match ImGui 1.80's prior-frame hit testing. Check the proposed click
+    // position independently of the cursor's current hover owner.
+    auto &g = *ImGui::GetCurrentContext();
+    if (!g.OpenPopupStack.empty() || g.IO.WantCaptureMouse || g.ActiveId)
+        return true;
+    for (const auto *window : g.Windows)
+    {
+        if ((!window->WasActive && !window->Active) || window->Hidden ||
+            (window->Flags & ImGuiWindowFlags_NoMouseInputs) || window->IsFallbackWindow)
+            continue;
+        ImRect bounds = window->OuterRectClipped;
+        if (!(window->Flags & (ImGuiWindowFlags_ChildWindow | ImGuiWindowFlags_NoResize)) &&
+            g.IO.ConfigWindowsResizeFromEdges)
+            bounds.Expand(4.f);
+        if (bounds.Contains(point))
+            return true;
+    }
+    return false;
+}
+
 void Gw2Ui::WarmAsset(uint32_t assetId)
 {
     Asset(assetId); // local-first; kicks the bundled (or CDN-fallback) load before the first open

@@ -13,11 +13,8 @@
 // Everything no-ops unless SetEnabled(true). Implemented in ui/tabs/DiagnosticsSection.cpp (with the readout).
 namespace InputProbe
 {
-    void SetEnabled(bool on);   // once per frame from the composition root; gates all collection
+    void SetEnabled(bool on); // once per frame from the composition root; gates all collection
     bool Enabled();
-
-    // From the Nexus WndProc hook, for EVERY message, before we consume anything.
-    void NoteMessage(unsigned msg);
 
     // Once per frame at the TOP of Render, before any UI is submitted -- ImGui's character queue is drained by
     // whichever InputText consumes it, so sampling later would read zero and prove nothing.
@@ -25,5 +22,5 @@ namespace InputProbe
 
     // From a Gw2Ui text box, immediately AFTER its ImGui::InputText call. `queueOnEntry` must be sampled
     // BEFORE the InputText (that call is what drains it).
-    void NoteTextBox(const char* id, unsigned imguiId, bool active, int queueOnEntry, bool changed);
+    void NoteTextBox(const char *id, unsigned imguiId, bool active, int queueOnEntry, bool changed);
 }

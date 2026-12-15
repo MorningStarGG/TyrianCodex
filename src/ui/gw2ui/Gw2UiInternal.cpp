@@ -181,7 +181,7 @@ namespace Gw2Ui
             // AddText intersects this fine clip with its draw-list clip without changing the caller's state.
             // Flowing Label() keeps its natural glyph overhang and relies on the enclosing content clip.
             const ImVec4 clip(a.x, a.y, b.x, b.y);
-            const ImVec4* fineClip = clipToRect ? &clip : nullptr;
+            const ImVec4 *fineClip = clipToRect ? &clip : nullptr;
             // ImGui renders the Menomonia TTF noticeably thinner so GW2 text reads light.
             // Sub-pixel extra passes restore the in-game weight (faux-bold). Default
             // ~0.8 a larger weight (~1.6) draws a 3rd mid pass for genuinely BOLD headers.
@@ -207,7 +207,7 @@ namespace Gw2Ui
                         const float d = 2.f;
                         dl->AddText(f, fs, ImVec2(x + d, y + d), scol, s, e, runWrap, fineClip);
                     }
-                    else   // Outline: the original 8-direction ring. strength=1 reproduces the exact legacy formula.
+                    else // Outline: the original 8-direction ring. strength=1 reproduces the exact legacy formula.
                     {
                         const int sa = (int)((1.f - std::pow(1.f - Af, 1.f / 8.f)) * 255.f * strength + 0.5f);
                         const ImU32 scol = IM_COL32(0, 0, 0, sa);
@@ -272,6 +272,5 @@ namespace Gw2Ui
             drawRun(text, nullptr, x, y, wrap);
         }
 
-        const char *s_kbCapturing = nullptr;
     }
 }

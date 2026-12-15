@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.2.0.1
+
+### Fixed
+
+- Fixed **Show on Map** sometimes opening the map without panning to the objective. The addon waits for the map to settle and checks that it responds before starting a full pan.
+- **Show on Map** can pan while the cursor stays over the guide. It waits for other windows, menus, and text fields to release input. Changing maps or characters, losing focus, or taking over the map cancels pending input.
+- Switching waypoint choices now updates the destination and its confirmation together. **Show target** only highlights the destination. **Travel** checks the selected waypoint again before opening the game's confirmation.
+- Corrected the clickable bounds of overlay bars and cleared stale menu, drag, and key assignment state. Changing Info Panel settings keeps the whole bar clickable, including transparent areas.
+- Changed how the addon handles a disable or reload. It stops new work, drains callbacks and background jobs, and releases graphics resources after drawing finishes.
+
+### Changed
+
+- Expanded the optional **Input probe** and **Map assist debug overlay** with input counts and focus information. The Nexus log now records shutdown stages and rendering details.
+
 ## 1.2.0.0
 
 ### Added

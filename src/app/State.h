@@ -1,4 +1,6 @@
 #pragma once
+#include "world/MapAssist.h"
+#include "util/Textures.h"
 #include "model/Dataset.h"   // Zone, Instance, InstanceMarker
 #include "util/Projection.h" // Math::Mat4, Math::Vec3
 #include <imgui.h>           // ImVec2
@@ -10,8 +12,8 @@
 
 // The viewer's display MODE, computed once per frame (ComputeViewerMode) and read by BOTH the in-world
 // guidance dispatch AND the panel -- a single source of truth.
-// Message = not in a playable map; Recommend = off-coverage zone ("next up"); Dungeon = instance
-// spot-to-spot; Travel = an Alt+click / "Travel here" target; Complete = every objective done; Step = the
+// Message = not in a playable map, Recommend = off-coverage zone ("next up"), Dungeon = instance
+// spot-to-spot, Travel = an Alt+click / "Travel here" target, Complete = every objective done, Step = the
 // normal current-objective view. (Farming is a viewer TAB, not a mode -- see ui/viewer/ViewerFarming.)
 enum class ViewerMode
 {
@@ -21,11 +23,11 @@ enum class ViewerMode
     Travel,
     Complete,
     Step,
-    Checklist // objectives and details are available; no authored navigation route
+    Checklist // objectives and details are available, no authored navigation route
 };
 
-// The content type driving the active route guidance. OpenWorld = the leveling guide; Dungeon = an instance
-// spot-to-spot route; Farming = a user-started gathering run. Generalizes the old binary inDungeon so future
+// The content type driving the active route guidance. OpenWorld = the leveling guide, Dungeon = an instance
+// spot-to-spot route, Farming = a user-started gathering run. Generalizes the old binary inDungeon so future
 // content types slot in. (inDungeon is kept in sync for the existing dungeon code paths.)
 enum class ContentType
 {
@@ -35,18 +37,6 @@ enum class ContentType
     Fishing
 };
 
-enum class MapAssistMode
-{
-    ShowOnly,
-    Travel
-};
-enum class MapAssistTransport
-{
-    None,
-    WndProc,
-    SendInput,
-    Blocked
-};
 enum class TargetOverrideKind
 {
     None,
@@ -60,73 +50,6 @@ enum class TravelOfferTargetKind
     Personal,
     ZoneTravel,
     RouteTransition
-};
-
-// Best-effort map assist target created by "Show on Map". This is intentionally separate from the
-// objective/manual target: manualTarget keeps the guide row selected, while mapAssist can point at the
-// nearest waypoint coordinate for map panning/highlighting experiments.
-struct MapAssistTarget
-{
-    bool active = false;
-    MapAssistMode mode = MapAssistMode::ShowOnly;
-    bool waypointTarget = false;
-    bool waypointKnown = false;
-    bool panRequested = false;
-    bool panDone = false;
-    int panAttempts = 0;
-    int panBudget = 0;              // attempts allowed for THIS pan, sized to its distance (0 = not sized yet)
-    bool panGaveUpNotified = false; // one "couldn't get there" toast per pan, not one per frame
-    int fineAttempts = 0;
-    double nextPanTime = 0.0;
-
-    uint32_t mapId = 0;
-    float cx = 0.f, cy = 0.f;
-    float panGainX = 0.10f, panGainY = 0.10f; // conservative default; snap-calibrated from the first probe (see panCal*)
-    bool panCalX = false, panCalY = false;    // per-axis: has the drag sensitivity been measured yet?
-    float lastMapCenterX = 0.f, lastMapCenterY = 0.f;
-    float lastRequestedX = 0.f, lastRequestedY = 0.f;
-    float lastMovedX = 0.f, lastMovedY = 0.f;
-    float lastErrorX = 0.f, lastErrorY = 0.f;
-    float lastDragFromX = 0.f, lastDragFromY = 0.f;
-    float lastDragToX = 0.f, lastDragToY = 0.f;
-    MapAssistTransport lastTransport = MapAssistTransport::None;
-    int wndProcDragAttempts = 0;
-    int sendInputDragAttempts = 0;
-    int zeroMoveReadbacks = 0;
-    int consecutiveZeroMoveReadbacks = 0;
-    // Runaway detection, measured against the TARGET: distance to it at the previous readback, and how many
-    // readbacks in a row have failed to close that distance. Leaving the active zone is normal for a
-    // cross-zone pan; genuinely losing the target is not.
-    float lastErrorLen = -1.f;
-    int divergeReadbacks = 0;
-    intptr_t lastWndProcResult = 0;
-    uintptr_t lastWndProcHwnd = 0;
-    bool lastGameFocus = false;
-    bool lastTextboxFocus = false;
-    bool lastWantCaptureMouse = false;
-    std::string lastWndProcClass;
-    std::string lastWndProcTitle;
-    bool waitingForReadback = false;
-    bool centerConfirmWaiting = false;
-    double centerConfirmTime = 0.0;
-    bool stepConfirmedAtStart = false;
-    bool focusProbeRequested = false;
-    bool focusProbeWaiting = false;
-    bool focusProbeDone = false;
-    bool focusProbeInvoked = false;
-    bool mapOpenedSeen = false;
-    double focusProbeReadbackTime = 0.0;
-    float focusProbeBeforeX = 0.f, focusProbeBeforeY = 0.f;
-    float focusProbeAfterX = 0.f, focusProbeAfterY = 0.f;
-    float focusProbePlayerX = 0.f, focusProbePlayerY = 0.f;
-    std::string panStatus;
-    bool waypointClickRequested = false;
-    bool waypointClickDone = false;
-    double waypointClickTime = 0.0;
-    std::string waypointClickStatus;
-    std::string stepId;
-    std::string waypointLink;
-    std::string label;
 };
 
 struct WaypointTravelOffer
@@ -147,8 +70,34 @@ struct WaypointTravelOffer
     std::string waypointStepId;
     std::string waypointName;
     std::string waypointLink;
-    std::vector<std::string> waypointChoiceNames;
-    std::vector<std::string> waypointChoiceLinks;
+    struct Choice
+    {
+        std::string name;
+        std::string link;
+        std::string stepId;
+        uint32_t mapId = 0;
+        float cx = 0.f;
+        float cy = 0.f;
+        float dist = 0.f;
+    };
+    std::vector<Choice> waypointChoices;
+
+    void SelectWaypoint(int index)
+    {
+        if (index < 0 || index >= static_cast<int>(waypointChoices.size()))
+            return;
+        waypointChoice = index;
+        const auto &choice = waypointChoices[index];
+        waypointStepId = choice.stepId;
+        waypointName = choice.name;
+        waypointLink = choice.link;
+        waypointMapId = choice.mapId;
+        waypointCx = choice.cx;
+        waypointCy = choice.cy;
+        waypointDistance = choice.dist;
+        savedDistance = playerDistance - waypointDistance;
+    }
+
     int waypointChoice = 0;
     bool routeChoiceRequired = false;
     std::string routeTransitionId;
@@ -170,7 +119,7 @@ struct TargetSwitchPrompt
 };
 
 // Read-only instrumentation: distance between the reported camera and the avatar, plus how far each moved over
-// the last ~2 s. A vista cinematic SHOULD send the camera far from a planted avatar; this probe confirms (in the
+// the last ~2 s. A vista cinematic SHOULD send the camera far from a planted avatar, this probe confirms (in the
 // Diagnostics tab) whether MumbleLink actually reports that camera pan before we build the auto-complete on it.
 struct VistaProbe
 {
@@ -230,12 +179,12 @@ struct SessionEarnings
     bool active = false;
     std::string character;
     // -- currency run (resettable) --
-    double startedAt = 0.0;        // ImGui::GetTime() at currency (re)baseline -- the Currencies-scope timer
+    double startedAt = 0.0;        // steady clock at currency (re)baseline -- the Currencies-scope timer
     long long startedEpoch = 0;    // wall-clock seconds at the currency (re)baseline -- for currency-run dates
     std::map<int, long long> base; // currency id -> wallet value at baseline (captured once the wallet loads)
     bool haveBase = false;         // currency baseline captured yet (waits for AccountData::haveWallet)
     // -- overall session (entry) --
-    double sessionStartedAt = 0.0;     // ImGui::GetTime() at character entry -- the overview/progress timer
+    double sessionStartedAt = 0.0;     // steady clock at character entry -- the overview/progress timer
     long long sessionStartedEpoch = 0; // wall-clock seconds at entry -- for the full-session history date
     // -- progress (per-character; baselined on entry only) --
     int baseLevel = 0;
@@ -261,14 +210,13 @@ struct GuidanceSnapshot
     float directRot = 0.f;  // Hybrid: screen rotation to the DIRECT objective (the arrow points at the entrance)
     bool hasDirect = false; // a direct-objective bearing is available this frame (Hybrid, en route)
     std::string caption;
-    void *iconTex = nullptr; // the objective TYPE icon (heart/POI/...) or the farming/fishing material icon,
-                             // resolved by the guidance update; surfaces draw it before the caption. Null = none.
+    Tex::Icon icon;
     double updatedAt = 0.0;
 };
 
 // -----------------------------------------------------------------------------------------------------
 // GuideState: cross-cutting RUNTIME state -- written by one subsystem and read by others + the panel.
-// (The long-lived controllers -- ProgressStore/Travel/Follower/Api/Story* -- are NOT copied in here; App
+// (The long-lived controllers -- ProgressStore/Travel/Follower/Api/Story* -- are NOT copied in here, App
 // owns them and hands each subsystem the narrow ref it needs.) Moved verbatim from entry.cpp's runtime
 // globals; field names are the old g_ names minus the prefix (g_Zone -> zone to avoid shadowing the type).
 // -----------------------------------------------------------------------------------------------------
@@ -282,24 +230,24 @@ struct HeartDetailView
 struct GuideState
 {
     // Active open-world zone
-    Zone zone;                // currently ACTIVE zone (copied from App::zones on each map change)
+    Zone zone; // currently ACTIVE zone (copied from App::zones on each map change)
     bool CanGuide() const { return zone.CanGuide(); }
     HeartDetailView heartGuideDetails, heartWorldDetails;
     uint32_t activeMapId = 0; // map id `zone` currently reflects (0 = none/off-route)
 
     // Dungeon / instance runtime (spot-to-spot). When the current map is a dungeon we run instance guidance
-    // instead of the open-world one; the active route's world-coord trail is loaded into `zone` (so the
+    // instead of the open-world one, the active route's world-coord trail is loaded into `zone` (so the
     // trail + follower are reused) and inDungeon switches the guidance + panel + markers to the instance path.
-    bool inDungeon = false;                        // current map is an instance
-    Instance *inst = nullptr;                      // the active instance (null off a dungeon map)
-    int instRouteIdx = 0;                          // active path index within inst->Routes
-    std::vector<const InstanceMarker *> instSteps; // the active route's text instructions, in order
-    int instStep = 0;                              // current instruction index (spot-to-spot)
-    std::vector<TrailSectionRange> instTrailSections; // active route's explicit .trl sections; empty = legacy continuous
-    int instTrailAnchor = -1;                      // player's trail vertex this frame (InstanceGuidance::Localize;
-                                                   // -1 = not localized yet) -- shared by the ribbon corridor + arrow
-    int instTrailReacquireFrames = 0;              // consecutive frames where local segment projection was genuinely far
-    std::map<uint32_t, int> instRouteChoice;       // remembered path per dungeon map id
+    bool inDungeon = false;                           // current map is an instance
+    Instance *inst = nullptr;                         // the active instance (null off a dungeon map)
+    int instRouteIdx = 0;                             // active path index within inst->Routes
+    std::vector<const InstanceMarker *> instSteps;    // the active route's text instructions, in order
+    int instStep = 0;                                 // current instruction index (spot-to-spot)
+    std::vector<TrailSectionRange> instTrailSections; // active route's explicit .trl sections, empty = legacy continuous
+    int instTrailAnchor = -1;                         // player's trail vertex this frame (InstanceGuidance::Localize;
+                                                      // -1 = not localized yet) -- shared by the ribbon corridor + arrow
+    int instTrailReacquireFrames = 0;                 // consecutive frames where local segment projection was genuinely far
+    std::map<uint32_t, int> instRouteChoice;          // remembered path per dungeon map id
 
     // Farming runtime (a gathering run on an open-world map). `farmRunActive` is the ONE shared on/off flag for
     // the run -- the viewer's Farming chip, the dashboard Objectives/Farming toggle widget, and a tray/keybind all
@@ -309,12 +257,12 @@ struct GuideState
     bool farmRunActive = false;
     bool farmRunComplete = false;                       // every enabled-in-category node gathered this session -> announce-once latch
     ContentType activeContent = ContentType::OpenWorld; // OpenWorld / Dungeon / Farming (derived from farmRunActive)
-    Instance *farm = nullptr;                           // the active farming map (App.farming[mapId]); null when not farming
-    std::set<const FarmNode *> farmGathered;            // nodes crossed off THIS run (session-only; nodes respawn) -- cleared on (re)entry
+    Instance *farm = nullptr;                           // the active farming map (App.farming[mapId]), null when not farming
+    std::set<const FarmNode *> farmGathered;            // nodes crossed off THIS run (session-only, nodes respawn) -- cleared on (re)entry
 
     // The current map's farming nodes, prepared ONCE per map change (world + continent coords + FarmNode ptr).
     // Shared by the scattered overlay (in-world + map pins) AND the combined-nearest run. Built when the active
-    // map has a bundled farming dataset; cleared otherwise.
+    // map has a bundled farming dataset, cleared otherwise.
     struct ActiveGatherNode
     {
         float X = 0, Y = 0, Z = 0, CX = 0, CY = 0;
@@ -324,16 +272,16 @@ struct GuideState
     std::vector<ActiveGatherNode> activeGather;
     uint32_t activeGatherMapId = 0; // map id activeGather was built for (rebuild guard)
 
-    // Fishing runtime (a hole run on a fishing map; mirrors the farming run, and is mutually exclusive with it).
+    // Fishing runtime (a hole run on a fishing map, mirrors the farming run, and is mutually exclusive with it).
     // `fishRunActive` is the ONE shared on/off flag: when set (on a map with bundled holes, not travelling / in a
     // dungeon) it switches activeContent to Fishing and the arrow aims at the nearest unvisited hole whose kind
     // matches a watched fish. The hole overlay (fishShow) is an INDEPENDENT toggle (a run does not force it on).
     bool fishRunActive = false;
     bool fishRunComplete = false;           // every matching hole visited this session -> announce-once latch
-    const FishMap *fishMap = nullptr;       // the active fishing map (App.fishHoles[mapId]); null when not fishing
+    const FishMap *fishMap = nullptr;       // the active fishing map (App.fishHoles[mapId]), null when not fishing
     std::set<const FishHole *> fishVisited; // holes crossed off THIS run (session-only) -- cleared on (re)entry
     std::set<int> fishWatch;                // tracked fish item ids (FishingTab "Track") -> which hole kinds light up
-    std::set<std::string> fishWatchTypes;   // the hole kinds those watched fish map to (computed once/frame; empty = any)
+    std::set<std::string> fishWatchTypes;   // the hole kinds those watched fish map to (computed once/frame, empty = any)
 
     // The current map's fishing holes, prepared ONCE per map change (world + continent coords + FishHole ptr).
     struct ActiveFishHole
@@ -349,7 +297,7 @@ struct GuideState
     int curStep = -1;
     float curTravel = 0.f;
     bool curArrived = false;
-    bool offRoute = false;             // set by guidance; recolors the trail (warning) when trailOffRoute is on
+    bool offRoute = false;             // set by guidance, recolors the trail (warning) when trailOffRoute is on
     GuidanceSnapshot guidanceSnapshot; // same target/rotation/distance the floating GPS arrow uses
 
     // Targeting / progress context
@@ -366,11 +314,11 @@ struct GuideState
     bool phPrewarmed = false;                               // price-history owned-item prewarm one-shot done (same re-enable reasoning)
 
     ViewerMode viewerMode = ViewerMode::Message;
-    bool showSettings = false; // settings window open (set by tray/keybind/arrow-menu; read by the window)
-    bool showWiki = false;     // wiki reader window open (set by tray/Hub/deep-links; read by WikiReader)
+    bool showSettings = false; // settings window open (set by tray/keybind/arrow-menu, read by the window)
+    bool showWiki = false;     // wiki reader window open (set by tray/Hub/deep-links, read by WikiReader)
     int compactTab = 0;        // Compact viewer active tab: 0 Objectives/Recommended, 1 Events, 2 Farming (CompactTab* in ViewerLayout.h)
 
-    std::vector<ImVec2> trailCont; // active trail in CONTINENT coords (MapRenderer::Draw reads this; 1:1 with zone.Trail)
+    std::vector<ImVec2> trailCont; // active trail in CONTINENT coords (MapRenderer::Draw reads this, 1:1 with zone.Trail)
 
     VistaProbe vistaProbe;      // diagnostic: camera-vs-avatar distance probe (vista cinematic detection)
     VistaWatchState vistaWatch; // vista auto-complete: IsGameplay-blip detector state
@@ -379,7 +327,7 @@ struct GuideState
 // -----------------------------------------------------------------------------------------------------
 // FrameCtx: read-mostly per-frame camera + viewport, built ONCE in Render's in-world block and handed to
 // the in-world renderers (TrailRenderer, Markers, GpsArrow, ...) so none of them recompute the camera.
-// Rebuilt every frame; haveCamera is false on frames where MumbleLink/viewport are not yet valid.
+// Rebuilt every frame, haveCamera is false on frames where MumbleLink/viewport are not yet valid.
 // -----------------------------------------------------------------------------------------------------
 struct FrameCtx
 {

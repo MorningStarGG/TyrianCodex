@@ -15,6 +15,9 @@ struct MapProj
     bool valid = false, mapOpen = false, rotate = false;
     ImVec2 bMin, bSize;
     float scale = 0.f, cr = 1.f, sr = 0.f, cenX = 0.f, cenY = 0.f;
+    float rawScale = 0.f;
+    uint32_t mapId = 0;
+    bool Current() const;
 };
 
 // -----------------------------------------------------------------------------------------------------
@@ -36,5 +39,6 @@ private:
     ImVec2 ContinentToMapScreen(float ccx, float ccy) const;           // continent -> screen (reads mapProj_)
     void MapScreenToContinent(ImVec2 s, float &ccx, float &ccy) const; // screen -> continent (exact inverse)
 
+    bool leftDown_ = false;
     MapProj mapProj_; // published by Draw, read by the projection methods + HandleClick
 };

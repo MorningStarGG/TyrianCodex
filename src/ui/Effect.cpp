@@ -1,34 +1,41 @@
 #include "ui/Effect.h"
-#include "Shared.h"        // APIDefs (AddonAPI_t::SwapChain) + Texture_t (via Nexus.h)
+#include "Shared.h"
+#include "render/RenderResources.h"
+#include "render/EffectState.h"
 #include "util/Textures.h" // Tex::GetAssetTex -> the mask/overlay SRVs
 
 #include <d3d11.h>
 #include <d3dcompiler.h>
 #include <cstring>
-#include <imgui.h> // ImGui::GetFrameCount + IM_ASSERT for the debug ring guard below
-
-// Debug-only ring-overflow guard. Each per-frame payload ring (g_pool*) wraps by index, so submitting MORE than
-// its capacity of ONE effect in a SINGLE frame would overwrite a payload before its draw callback runs at
-// RenderDrawData. No live path approaches the caps (sized with headroom), but this catches a future regression
-// in debug builds -- ImGui's monotonic frame counter auto-detects the frame boundary; compiled out in Release.
-#ifndef NDEBUG
-#define TC_RING_GUARD(pool, what)                                                           \
-    do {                                                                                    \
-        static int _rgFrame = -1, _rgCount = 0;                                             \
-        const int _rgNow = ImGui::GetFrameCount();                                          \
-        if (_rgNow != _rgFrame) { _rgFrame = _rgNow; _rgCount = 0; }                        \
-        IM_ASSERT(_rgCount < static_cast<int>(sizeof(pool) / sizeof((pool)[0])) && (what)); \
-        ++_rgCount;                                                                         \
-    } while (0)
-#else
-#define TC_RING_GUARD(pool, what) ((void)0)
-#endif
+#include <imgui.h>
+#include <deque>
+#include <vector>
 
 namespace
 {
-    // -- D3D handles, lazily pulled from Nexus's swap chain ----------------------
+    // Borrowed from RenderResources for this device generation.
     ID3D11Device *g_dev = nullptr;
     ID3D11DeviceContext *g_ctx = nullptr;
+    EffectState state;
+
+    template <ImDrawCallback Setup>
+    void BeginEffect(const ImDrawList *list, const ImDrawCmd *cmd)
+    {
+        state.Save(g_ctx);
+        Setup(list, cmd);
+    }
+
+    void RestoreEffect(const ImDrawList *, const ImDrawCmd *)
+    {
+        state.Restore(g_ctx);
+    }
+
+    void EndEffect(ImDrawList *list)
+    {
+        list->AddCallback(RestoreEffect, nullptr);
+        list->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
+    }
+
     ID3D11PixelShader *g_ps = nullptr;
     ID3D11Buffer *g_cb = nullptr;
     ID3D11SamplerState *g_clamp = nullptr; // CLAMP-addressed sampler for the menuitem reveal (see SetupCB)
@@ -135,8 +142,8 @@ float4 main(float4 pos : SV_POSITION, float4 col : COLOR0, float2 uv : TEXCOORD0
 
     // Dissolve applied PER GLYPH each char as its own atlas sprite, so the shader gets
     // the glyph's atlas UV. dissolve_value selects the source of the diagonal/noise: Mode 0 = the glyph's atlas
-    // UV (x+y in atlas space -> the "decode" scramble, glyphs resolve by atlas position); Mode 1 = a spatial
-    // diagonal across the whole banner via Rect (the Slide/Twist wipe); Mode 2 = GeneratePerlinNoise (the burn).
+    // UV (x+y in atlas space -> the "decode" scramble, glyphs resolve by atlas position), Mode 1 = a spatial
+    // diagonal across the whole banner via Rect (the Slide/Twist wipe) Mode 2 = GeneratePerlinNoise (the burn).
     // Straight-alpha: coverage = atlas .a, colour = the AddImage vertex tint.
     const char *kBurnShader = R"hlsl(
 cbuffer params : register(b0) { float Amount; float Opacity; float Mode; float Glow; float4 GlowColor; float GlowRange; float GlowFalloff; float Hot; float Pad0; float4 Rect; };
@@ -206,18 +213,9 @@ float4 main(float4 pos : SV_POSITION, float4 col : COLOR0, float2 uv : TEXCOORD0
     // Lazily pull the device + immediate context from Nexus's swap chain (shared by both effects). Idempotent.
     bool EnsureDevice()
     {
-        if (g_dev && g_ctx)
-            return true;
-        if (!APIDefs || !APIDefs->SwapChain)
-            return false;
-        IDXGISwapChain *sc = static_cast<IDXGISwapChain *>(APIDefs->SwapChain);
-        if (FAILED(sc->GetDevice(__uuidof(ID3D11Device), reinterpret_cast<void **>(&g_dev))) || !g_dev)
-        {
-            g_dev = nullptr;
-            return false;
-        }
-        g_dev->GetImmediateContext(&g_ctx);
-        return g_ctx != nullptr;
+        g_dev = RenderResources::Device();
+        g_ctx = RenderResources::Context();
+        return g_dev && g_ctx;
     }
 
     void Init()
@@ -284,14 +282,13 @@ float4 main(float4 pos : SV_POSITION, float4 col : COLOR0, float2 uv : TEXCOORD0
     constexpr const char *kMaskFile = "data\\textures\\ui\\156072.png";
     constexpr const char *kOverlayFile = "data\\textures\\ui\\156071.png";
 
-    // Per-draw payload, ring-buffered so it stays alive until ImGui renders the draw data this frame.
+    // Stable per-draw payloads until the backend finishes submitting this frame.
     struct Payload
     {
         float roller;
         ID3D11ShaderResourceView *overlay;
     };
-    Payload g_pool[128];
-    int g_poolIdx = 0;
+    std::deque<Payload> g_pool;
 
     // ImGui callback: runs during RenderDrawData, right before the mask quad draws. Installs our PS,
     // pushes the roller into the cbuffer, and binds the overlay to t1 (the mask lands on t0 via the
@@ -315,7 +312,7 @@ float4 main(float4 pos : SV_POSITION, float4 col : COLOR0, float2 uv : TEXCOORD0
         g_ctx->PSSetShader(g_ps, nullptr, 0);
         g_ctx->PSSetConstantBuffers(0, 1, &g_cb);
         ID3D11ShaderResourceView *ov = p->overlay;
-        g_ctx->PSSetShaderResources(1, 1, &ov); // t1 = overlay; t0 = mask (bound by the AddImage)
+        g_ctx->PSSetShaderResources(1, 1, &ov); // t1 = overlay, t0 = mask (bound by the AddImage)
         if (g_clamp)
             g_ctx->PSSetSamplers(0, 1, &g_clamp); // ImDrawCallback_ResetRenderState restores ImGui's after
     }
@@ -369,8 +366,7 @@ float4 main(float4 pos : SV_POSITION, float4 col : COLOR0, float2 uv : TEXCOORD0
         float alpha;
         float band;
     };
-    Payload2 g_pool2[64];
-    int g_pool2Idx = 0;
+    std::deque<Payload2> g_pool2;
 
     void SetupCB2(const ImDrawList *, const ImDrawCmd *cmd)
     {
@@ -437,8 +433,7 @@ float4 main(float4 pos : SV_POSITION, float4 col : COLOR0, float2 uv : TEXCOORD0
         }
     }
 
-    Params3 g_pool3[128];
-    int g_pool3Idx = 0;
+    std::deque<Params3> g_pool3;
 
     void SetupCB3(const ImDrawList *, const ImDrawCmd *cmd)
     {
@@ -507,8 +502,7 @@ float4 main(float4 pos : SV_POSITION, float4 col : COLOR0, float2 uv : TEXCOORD0
         }
     }
 
-    Params4 g_pool4[1024]; // large: the per-glyph dissolve issues one Params per glyph (hundreds per frame)
-    int g_pool4Idx = 0;
+    std::deque<Params4> g_pool4;
 
     void SetupCB4(const ImDrawList *, const ImDrawCmd *cmd)
     {
@@ -679,19 +673,30 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0, float4 col : COLOR0
         g_dev->CreateSamplerState(&sd, &g_tsamp);
     }
 
-    // One trail draw per frame; the VB/CB hold this frame's data when the callback runs during RenderDrawData.
     struct TrailDrawData
     {
-        UINT vtxCount;
+        std::vector<Fx::TrailVert> vertices;
+        TrailCB constants{};
         ID3D11ShaderResourceView *tex;
     };
-    TrailDrawData g_trailDraw{};
+    std::deque<TrailDrawData> trails;
 
     void SetupTrailDraw(const ImDrawList *, const ImDrawCmd *cmd)
     {
         const TrailDrawData *p = static_cast<const TrailDrawData *>(cmd->UserCallbackData);
-        if (!g_ctx || !g_tvs || !g_tps || !g_til || !g_tvb || !g_tcb || !p || p->vtxCount < 3)
+        if (!g_ctx || !g_tvs || !g_tps || !g_til || !g_tvb || !g_tcb || !p || p->vertices.empty())
             return;
+
+        // Upload at execution, so a second queued draw cannot overwrite this one.
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        if (FAILED(g_ctx->Map(g_tvb, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped)))
+            return;
+        std::memcpy(mapped.pData, p->vertices.data(), p->vertices.size() * sizeof(Fx::TrailVert));
+        g_ctx->Unmap(g_tvb, 0);
+        if (FAILED(g_ctx->Map(g_tcb, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped)))
+            return;
+        std::memcpy(mapped.pData, &p->constants, sizeof(p->constants));
+        g_ctx->Unmap(g_tcb, 0);
         // ImGui sets the scissor per NORMAL draw command but NOT before a callback, so our custom Draw would
         // inherit whatever clip rect the previous UI element / marker left behind -- and that set + its order
         // changes as you pan the camera, cutting the trail to a stale sub-rectangle. Reset to the full viewport.
@@ -710,14 +715,23 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0, float4 col : COLOR0
         g_ctx->PSSetShaderResources(0, 1, &srv);
         if (g_tsamp)
             g_ctx->PSSetSamplers(0, 1, &g_tsamp);
-        g_ctx->Draw(p->vtxCount, 0);
+        g_ctx->Draw(static_cast<UINT>(p->vertices.size()), 0);
         // ImDrawCallback_ResetRenderState (queued right after) restores ImGui's shaders/IA/blend.
     }
 }
 
+void Fx::EndFrame()
+{
+    state.Restore(g_ctx);
+    g_pool.clear();
+    g_pool2.clear();
+    g_pool3.clear();
+    g_pool4.clear();
+    trails.clear();
+}
+
 void Fx::Shutdown()
 {
-    // Release in reverse acquisition order: our created objects first, then the AddRef'd context + device.
     if (g_tsamp)
     {
         g_tsamp->Release();
@@ -798,16 +812,8 @@ void Fx::Shutdown()
         g_ps->Release();
         g_ps = nullptr;
     }
-    if (g_ctx)
-    {
-        g_ctx->Release();
-        g_ctx = nullptr;
-    }
-    if (g_dev)
-    {
-        g_dev->Release();
-        g_dev = nullptr;
-    }
+    g_ctx = nullptr;
+    g_dev = nullptr;
     g_inited = false;
     g_failed = false; // allow a fresh Init() on re-enable without a full restart
     g_inited2 = false;
@@ -823,7 +829,7 @@ void Fx::Shutdown()
 void Fx::Warm()
 {
     // Kick off the bundled-texture load at addon start so the highlight is ready before the window is
-    // ever opened (no first-open pop-in). Safe to call before any render.
+    // ever opened (no first-open pop-in). Called after the renderer has bound the device.
     EffectTex(kMaskFile, 156072);
     EffectTex(kOverlayFile, 156071);
 }
@@ -840,16 +846,11 @@ void Fx::DrawTrail3D(ImDrawList *dl, const Fx::TrailVert *verts, int count, cons
     if (count > g_tvbCap)
         count = g_tvbCap - (g_tvbCap % 3); // clamp to capacity (whole triangles)
 
-    D3D11_MAPPED_SUBRESOURCE m;
-    if (FAILED(g_ctx->Map(g_tvb, 0, D3D11_MAP_WRITE_DISCARD, 0, &m)))
-        return;
-    std::memcpy(m.pData, verts, (size_t)count * sizeof(Fx::TrailVert));
-    g_ctx->Unmap(g_tvb, 0);
-
-    if (FAILED(g_ctx->Map(g_tcb, 0, D3D11_MAP_WRITE_DISCARD, 0, &m)))
-        return;
+    auto &draw = trails.emplace_back();
+    draw.vertices.assign(verts, verts + count);
+    draw.tex = static_cast<ID3D11ShaderResourceView *>(texSrv);
     {
-        TrailCB cb; // vpColMajor is Math::Mat4::m in m[col][row] order -> [0..3]=col0, [4..7]=col1, ...
+        TrailCB &cb = draw.constants;
         for (int i = 0; i < 4; ++i)
         {
             cb.C0[i] = vpColMajor[0 + i];
@@ -861,14 +862,9 @@ void Fx::DrawTrail3D(ImDrawList *dl, const Fx::TrailVert *verts, int count, cons
         cb.PlayerScreen[1] = playerSY;
         cb.FadeRadius = fadeRadiusPx;
         cb.FadeOn = fadeOn ? 1.f : 0.f;
-        std::memcpy(m.pData, &cb, sizeof(cb));
     }
-    g_ctx->Unmap(g_tcb, 0);
-
-    g_trailDraw.vtxCount = (UINT)count;
-    g_trailDraw.tex = static_cast<ID3D11ShaderResourceView *>(texSrv);
-    dl->AddCallback(SetupTrailDraw, &g_trailDraw);
-    dl->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
+    dl->AddCallback(BeginEffect<SetupTrailDraw>, &draw);
+    EndEffect(dl);
 }
 
 void Fx::ScrollingHighlight(ImDrawList *dl, ImVec2 a, ImVec2 b, float roller)
@@ -885,15 +881,13 @@ void Fx::ScrollingHighlight(ImDrawList *dl, ImVec2 a, ImVec2 b, float roller)
     if (!mask || !mask->Resource || !overlay || !overlay->Resource)
         return;
 
-    TC_RING_GUARD(g_pool, "Effect: too many scrolling-highlight payloads in one frame (ring overwrite)");
-    Payload *p = &g_pool[g_poolIdx];
-    g_poolIdx = (g_poolIdx + 1) % static_cast<int>(sizeof(g_pool) / sizeof(g_pool[0]));
+    Payload *p = &g_pool.emplace_back();
     p->roller = roller;
     p->overlay = static_cast<ID3D11ShaderResourceView *>(overlay->Resource);
 
-    dl->AddCallback(SetupCB, p);
+    dl->AddCallback(BeginEffect<SetupCB>, p);
     dl->AddImage(static_cast<ImTextureID>(mask->Resource), a, b, ImVec2(0, 0), ImVec2(1, 1));
-    dl->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
+    EndEffect(dl);
 }
 
 bool Fx::ZoneSheenReady()
@@ -912,23 +906,21 @@ void Fx::ZoneSheen(ImDrawList *dl, ImVec2 a, ImVec2 b, float phase, float intens
     if (g_failed2)
         return;
 
-    // Any textured quad triggers the PS; the shader ignores the texel and computes the band from uv. Reuse
+    // Any textured quad triggers the PS, the shader ignores the texel and computes the band from uv. Reuse
     // ImGui's font atlas (always present) so we need no extra asset.
     ImGuiIO &io = ImGui::GetIO();
     if (!io.Fonts || !io.Fonts->TexID)
         return;
 
-    TC_RING_GUARD(g_pool2, "Effect: too many payload2 in one frame (ring overwrite)");
-    Payload2 *p = &g_pool2[g_pool2Idx];
-    g_pool2Idx = (g_pool2Idx + 1) % static_cast<int>(sizeof(g_pool2) / sizeof(g_pool2[0]));
+    Payload2 *p = &g_pool2.emplace_back();
     p->phase = phase;
     p->intensity = intensity;
     p->alpha = alpha;
     p->band = band;
 
-    dl->AddCallback(SetupCB2, p);
+    dl->AddCallback(BeginEffect<SetupCB2>, p);
     dl->AddImage(io.Fonts->TexID, a, b, ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE);
-    dl->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
+    EndEffect(dl);
 }
 
 bool Fx::DissolveReady()
@@ -948,9 +940,7 @@ void Fx::Dissolve(ImDrawList *dl, ImTextureID tex, ImVec2 a, ImVec2 b, ImVec2 uv
     if (g_failed3)
         return;
 
-    TC_RING_GUARD(g_pool3, "Effect: too many params3 in one frame (ring overwrite)");
-    Params3 *p = &g_pool3[g_pool3Idx];
-    g_pool3Idx = (g_pool3Idx + 1) % static_cast<int>(sizeof(g_pool3) / sizeof(g_pool3[0]));
+    Params3 *p = &g_pool3.emplace_back();
     p->Threshold = threshold;
     p->NoiseScale = noiseScale;
     p->EdgeW = 0.06f;
@@ -965,9 +955,9 @@ void Fx::Dissolve(ImDrawList *dl, ImTextureID tex, ImVec2 a, ImVec2 b, ImVec2 uv
     unpack(tint, p->Tint);
     unpack(edge, p->Edge);
 
-    dl->AddCallback(SetupCB3, p);
+    dl->AddCallback(BeginEffect<SetupCB3>, p);
     dl->AddImage(tex, a, b, uv0, uv1, IM_COL32_WHITE);
-    dl->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
+    EndEffect(dl);
 }
 
 bool Fx::BurnReady()
@@ -987,9 +977,7 @@ void Fx::DissolveGlyph(ImDrawList *dl, ImTextureID tex, ImVec2 a, ImVec2 b, ImVe
     if (g_failed4)
         return;
 
-    TC_RING_GUARD(g_pool4, "Effect: too many per-glyph dissolve params in one frame (ring overwrite)");
-    Params4 *p = &g_pool4[g_pool4Idx];
-    g_pool4Idx = (g_pool4Idx + 1) % static_cast<int>(sizeof(g_pool4) / sizeof(g_pool4[0]));
+    Params4 *p = &g_pool4.emplace_back();
     p->Amount = amount;
     p->Opacity = 1.f; // the line opacity rides in the colour's alpha (cov * col.a * Opacity)
     p->Mode = (float)mode;
@@ -1016,7 +1004,7 @@ void Fx::DissolveGlyph(ImDrawList *dl, ImTextureID tex, ImVec2 a, ImVec2 b, ImVe
     p->Rect[2] = rect.z;
     p->Rect[3] = rect.w;
 
-    dl->AddCallback(SetupCB4, p);
+    dl->AddCallback(BeginEffect<SetupCB4>, p);
     dl->AddImage(tex, a, b, uv0, uv1, color); // tint = the text colour
-    dl->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
+    EndEffect(dl);
 }

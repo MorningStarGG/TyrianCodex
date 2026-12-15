@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <string>
 
 struct Texture_t; // from Nexus.h (Width / Height / Resource)
 
@@ -18,6 +19,20 @@ namespace Tex
 {
     void *GetTextureFromAssetId(uint32_t assetId);
     void *GetBundledTexture(const char *relPath); // relative to <addons>/TyrianCodex/
+
+    // Safe to cache across frames, eviction and renderer replacement.
+    struct Icon
+    {
+        uint32_t asset = 0;
+        std::string path;
+        explicit operator bool() const { return asset || !path.empty(); }
+        void *Resolve() const
+        {
+            if (!path.empty())
+                return GetBundledTexture(path.c_str());
+            return asset ? GetTextureFromAssetId(asset) : nullptr;
+        }
+    };
     // Arbitrary https image (e.g. a render.guildwars2.com achievement icon): splits the URL into host +
     // endpoint and loads it (cached, async) under `identifier`. Returns null until loaded - call every frame.
     void *GetTextureFromURL(const char *identifier, const char *url);

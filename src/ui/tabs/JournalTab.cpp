@@ -3,7 +3,6 @@
 #include "ui/UiCommon.h"
 #include "app/App.h"
 #include "app/AccountData.h" // reuse the account-wide character list (no separate /v2/characters/names fetch)
-#include "app/Glue.h"
 #include "Shared.h"
 #include "util/Draw.h"
 #include "util/Json.h"
@@ -1850,11 +1849,11 @@ static void DrawJournalDetail(App &app, const Api::V2::Story &st)
         const std::string label = tracking ? ("Tracking " + relName + " - click to stop")
                                            : ("Track " + relName);
         const std::string tip = tracking
-            ? "The story suggestion follows this release; click to go back to the suggested order"
-            : ("Make the guide suggest " + relName + " next, instead of the earliest unfinished story");
+                                    ? "The story suggestion follows this release; click to go back to the suggested order"
+                                    : ("Make the guide suggest " + relName + " next, instead of the earliest unfinished story");
         const float availW = ImGui::GetContentRegionAvail().x;
         const float bw = std::min(availW, Gw2Ui::Scaled(320.f));
-        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (availW - bw) * 0.5f);   // centred, like the completion panel above
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (availW - bw) * 0.5f); // centred, like the completion panel above
         if (Gw2Ui::ActionButtonPx(label.c_str(), bw, Gw2Ui::Scaled(26.f),
                                   tracking ? Gw2Ui::ActionButtonVariant::Primary : Gw2Ui::ActionButtonVariant::Normal,
                                   tip.c_str()))

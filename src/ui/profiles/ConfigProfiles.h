@@ -1,10 +1,10 @@
 #pragma once
-#include "ProfileStore.h"     // Profiles::PerCharProfiles + IProfileHost
+#include "ProfileStore.h" // Profiles::PerCharProfiles + IProfileHost
 #include <nlohmann/json.hpp>
 #include <functional>
 
 class App;
-struct Setting;                // ui/tabs/SettingsModel.h
+struct Setting; // ui/tabs/SettingsModel.h
 
 // -----------------------------------------------------------------------------------------------------
 // ConfigProfiles: the ONE universal profile mechanism, with character-local and shared/global profiles.
@@ -22,26 +22,34 @@ struct Setting;                // ui/tabs/SettingsModel.h
 // -----------------------------------------------------------------------------------------------------
 namespace ConfigProfiles
 {
-    enum class Owner { General, Hud, Info, Dash, Global };
+    enum class Owner
+    {
+        General,
+        Hud,
+        Info,
+        Dash,
+        Global
+    };
 
-    Owner OwnerOf(int section);              // a Settings section -> its owning family (Global = not profiled)
-    Owner OwnerOfSetting(const Setting& s);  // per-setting owner (a few Dashboard toggles are Global despite SEC_DASHBOARD)
+    Owner OwnerOf(int section);             // a Settings section -> its owning family (Global = not profiled)
+    Owner OwnerOfSetting(const Setting &s); // per-setting owner (a few Dashboard toggles are Global despite SEC_DASHBOARD)
 
     // A surface registers how to (de)serialize + default-seed its STRUCTURED Config fields for one owner.
     struct LayoutIO
     {
-        std::function<void(App&, nlohmann::json&)>       capture;      // config structured fields -> j (into the slice)
-        std::function<void(App&, const nlohmann::json&)> apply;        // slice j -> config structured fields, then reconcile vs catalog
-        std::function<void(App&)>                        seedDefault;  // config structured fields <- catalog defaults (for the baked m_default)
+        std::function<void(App &, nlohmann::json &)> capture;     // config structured fields -> j (into the slice)
+        std::function<void(App &, const nlohmann::json &)> apply; // slice j -> config structured fields, then reconcile vs catalog
+        std::function<void(App &)> seedDefault;                   // config structured fields <- catalog defaults (for the baked m_default)
     };
-    void RegisterLayout(Owner, LayoutIO);    // surfaces call this BEFORE Init()
+    void RegisterLayout(Owner, LayoutIO); // surfaces call this BEFORE Init()
 
     // Lifecycle (entry.cpp). Call the surfaces' register fns, then Init, then LoadSettings (which calls
     // DeserializeAll), then TickAll every frame.
-    void Init(App&);                                   // configure the 4 families + capture the baked default slices
-    void TickAll(App&);                                // bind all 4 families to the current character (cheap no-op unless changed)
-    void SerializeAll(App&, nlohmann::json&);          // write the 4 families' character-local + shared profiles
-    void DeserializeAll(App&, const nlohmann::json&);  // read them + bind the current character (applies its active profile)
+    void Shutdown();
+    void Init(App &);                                   // configure the 4 families + capture the baked default slices
+    void TickAll(App &);                                // bind all 4 families to the current character (cheap no-op unless changed)
+    void SerializeAll(App &, nlohmann::json &);         // write the 4 families' character-local + shared profiles
+    void DeserializeAll(App &, const nlohmann::json &); // read them + bind the current character (applies its active profile)
 
-    Profiles::IProfileHost& Host(App&, Owner);         // for Loadouts + DrawProfileBar
+    Profiles::IProfileHost &Host(App &, Owner); // for Loadouts + DrawProfileBar
 }

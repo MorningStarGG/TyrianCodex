@@ -2,7 +2,6 @@
 #include "ui/SettingsWindow.h"
 #include "ui/UiCommon.h"
 #include "app/App.h"
-#include "app/Glue.h"
 #include "Shared.h"
 #include "util/Draw.h"
 #include "util/Json.h"

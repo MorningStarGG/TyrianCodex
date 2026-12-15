@@ -122,7 +122,7 @@ static void DrawObjectiveFilterChips(App &app)
         if (availW - chipsW >= iconW + gap + 4.f * vs)
             ImGui::SameLine(0.f, gap + 4.f * vs);
         if (Gw2Ui::ShowCompletedChip("##showdone", app.config.viewerShowCompleted, ImVec2(iconW, h),
-                                    "Show completed objectives -- untick or right-click to mark incomplete"))
+                                     "Show completed objectives -- untick or right-click to mark incomplete"))
             app.settingsDirty = true;
     }
 }
@@ -130,7 +130,9 @@ static void DrawObjectiveFilterChips(App &app)
 void DrawRichObjectiveTools(App &app, bool showChips)
 {
     Gw2Ui::SearchToolbar("##objsearch", s_objSearch, sizeof(s_objSearch), "Search...",
-        showChips ? std::function<void()>([&] { DrawObjectiveFilterChips(app); }) : std::function<void()>());
+                         showChips ? std::function<void()>([&]
+                                                           { DrawObjectiveFilterChips(app); })
+                                   : std::function<void()>());
 }
 
 // The active zone's remaining-objective list (tick = complete, click = target). Shared by the normal Step
@@ -359,7 +361,7 @@ void DrawObjectiveListPanel(App &app, float height)
         if (kind == ViewerListKind::DungeonUpNext)
             DrawDungeonUpNextBody(app);
         else
-            DrawRecommendBody(app);
+            DrawRecommendBody(app, Gw2Ui::SectionPresentation::Inline);
         Gw2Ui::EndScrollArea();
         Gw2Ui::PopTextScale();
         return;

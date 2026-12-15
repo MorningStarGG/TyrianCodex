@@ -1,4 +1,7 @@
 #include "world/MapRenderer.h"
+#include "world/MapInput.h"
+#include "app/RuntimeStatus.h"
+#include "ui/Gw2Ui.h"
 #include "world/TrailVisibility.h"
 #include "util/Draw.h"   // TrailColorFor, DrawPersonalPin
 #include "util/Coords.h" // ClampToRect (travel entrance marker)
@@ -11,11 +14,20 @@
 #include "ui/dashboard/Notify.h"  // tell the player when a pan cannot reach its target
 #include "Shared.h"
 #include <imgui.h>
-#include <windows.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <string>
+
+// MumbleLink may advance during rendering. A new pan, zoom, or zone
+// invalidates screen coordinates computed from the previous view.
+bool MapProj::Current() const
+{
+    if (!valid || !MumbleLink || !mapId || mapOpen != IsMapOpen())
+        return false;
+    const auto &ctx = MumbleLink->Context;
+    return mapId == ctx.MapId && cenX == ctx.MapCenterX && cenY == ctx.MapCenterY && rawScale == ctx.MapScale;
+}
 
 ImVec2 MapRenderer::ContinentToMapScreen(float ccx, float ccy) const
 {
@@ -49,46 +61,21 @@ void MapRenderer::MapScreenToContinent(ImVec2 s, float &ccx, float &ccy) const
 namespace
 {
     constexpr float kAssistVisibleMargin = 36.f;
-    constexpr float kAssistCenterTolerance = 32.f;
-    constexpr float kAssistCloseEnoughTolerance = 52.f;
-    constexpr float kAssistPanSafety = 0.70f; // aim ~70% of remaining error per drag -> undershoot, monotonic, no oscillation
-    constexpr float kAssistGainSmoothing = 0.35f;
-    constexpr float kAssistMinGain = 0.04f; // low floor so gain can compensate GW2's high map-drag sensitivity (~8x observed)
-    constexpr float kAssistMaxGain = 1.20f;
-    constexpr float kAssistFineGainScale = 0.82f;
-    constexpr float kAssistFineMinGain = 0.04f;
-    constexpr float kAssistProbeDrag = 44.f; // small first-attempt probe (px) to measure sensitivity before scaling (keep small so it can't fling)
-    constexpr int kAssistMaxFineAttempts = 2;
     // The attempt budget is SIZED TO THE DISTANCE (see PanBudgetFor): a fixed 12 was tuned when pans stayed
     // inside one zone, and a cross-continent pan needs roughly twice that -- it used to run out mid-ocean and
     // silently leave the map there. A generous ceiling is safe because divergeReadbacks now stops a pan that
     // has genuinely lost its target within three readbacks; the cap no longer doubles as the runaway rail.
     constexpr int kAssistMinPanAttempts = 12;
     constexpr int kAssistMaxPanAttempts = 48;
-    constexpr double kAssistPanReadbackSeconds = 0.22;
-    constexpr double kAssistCenterConfirmSeconds = 0.18;
     constexpr double kAssistFocusReadbackSeconds = 0.18;
-    constexpr double kAssistWaypointClickDelaySeconds = 0.16;
-    constexpr float kAssistZeroMoveReadbackPx = 1.0f;
 
-    // Synthetic-drag safety net: the left mouse button must NEVER be left logically down across frames.
-    // The pan drag is issued as ONE atomic SendInput batch (move+down+moves+up together) so it cannot leak;
-    // these statics + the release at the top of UpdateAssist are belt-and-suspenders for any partial send.
-    static bool s_dragButtonDown = false;
-    static POINT s_dragRestoreCursor{};
-    static bool s_dragHaveRestore = false;
-
-    struct DragSendResult
-    {
-        bool sent = false;
-        MapAssistTransport transport = MapAssistTransport::None;
-        intptr_t wndProcResult = 0;
-        const char *status = "not sent";
-    };
+    using Phase = MapAssistTarget::Phase;
+    using Probe = MapAssistTarget::Probe;
 
     static ImVec2 ClampPoint(ImVec2 p, ImVec2 min, ImVec2 max)
     {
-        return ImVec2(std::clamp(p.x, min.x, max.x), std::clamp(p.y, min.y, max.y));
+        return ImVec2(std::clamp(p.x, min.x, std::max(min.x, max.x)),
+                      std::clamp(p.y, min.y, std::max(min.y, max.y)));
     }
 
     static bool PointInRect(ImVec2 p, ImVec2 min, ImVec2 max)
@@ -117,212 +104,59 @@ namespace
         return (int)std::clamp(need, 0.f, 1000.f);
     }
 
-    static void UpdateMeasuredPanGain(float requested, float actual, float &gain, bool &calibrated)
+    static bool ReadyForInput(MapAssistTarget &target)
     {
-        if (std::fabs(requested) < 24.f || std::fabs(actual) < 2.f || requested * actual <= 0.f)
-            return;
-        const float effectiveness = std::fabs(actual / requested);
-        if (effectiveness < 0.04f || effectiveness > 30.f)
-            return; // accept GW2's high drag sensitivity so the gain can damp it
-
-        const float measuredGain = std::clamp(kAssistPanSafety / effectiveness, kAssistMinGain, kAssistMaxGain);
-        // SNAP to the first valid measurement (full weight) so the very next drag is correctly sized -- a slow
-        // EMA from the default left the early drags 4-6x too large, which is what flung the map up and down.
-        // EMA only smooths refinements after that first calibration.
-        const float w = calibrated ? kAssistGainSmoothing : 1.0f;
-        gain = std::clamp(gain * (1.f - w) + measuredGain * w, kAssistMinGain, kAssistMaxGain);
-        calibrated = true;
-    }
-
-    static LONG NormalizeAbsolute(int value, int origin, int size)
-    {
-        if (size <= 1)
-            return 0;
-        return (LONG)std::lround((double)(value - origin) * 65535.0 / (double)(size - 1));
-    }
-
-    static INPUT MouseMoveAbsolute(POINT p)
-    {
-        const int vx = GetSystemMetrics(SM_XVIRTUALSCREEN);
-        const int vy = GetSystemMetrics(SM_YVIRTUALSCREEN);
-        const int vw = GetSystemMetrics(SM_CXVIRTUALSCREEN);
-        const int vh = GetSystemMetrics(SM_CYVIRTUALSCREEN);
-
-        INPUT input{};
-        input.type = INPUT_MOUSE;
-        input.mi.dx = NormalizeAbsolute(p.x, vx, vw);
-        input.mi.dy = NormalizeAbsolute(p.y, vy, vh);
-        input.mi.dwFlags = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK;
-        return input;
-    }
-
-    static INPUT MouseButton(DWORD flags)
-    {
-        INPUT input{};
-        input.type = INPUT_MOUSE;
-        input.mi.dwFlags = flags;
-        return input;
-    }
-
-    static bool ClientPointToForegroundScreen(ImVec2 client, POINT &screen)
-    {
-        HWND hwnd = GetForegroundWindow();
-        if (!hwnd)
+        const auto &io = ImGui::GetIO();
+        target.lastGameFocus = Runtime::FocusedGameWindow() != 0;
+        target.lastTextboxFocus = TextboxHasFocus() || io.WantTextInput;
+        target.lastWantCaptureMouse = io.WantCaptureMouse;
+        if (!target.lastGameFocus || target.lastTextboxFocus || io.WantCaptureMouse ||
+            ImGui::IsAnyItemActive() || ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup))
             return false;
-        POINT p{(LONG)std::lround(client.x), (LONG)std::lround(client.y)};
-        if (!ClientToScreen(hwnd, &p))
-            return false;
-        screen = p;
+        for (int button : {VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2})
+            if (GetAsyncKeyState(button) & 0x8000)
+                return false;
+        for (bool held : io.MouseDown)
+            if (held)
+                return false;
         return true;
     }
 
-    // Force-release a leaked synthetic left-button-down (and restore the saved cursor). No-op normally,
-    // since the drag batch always pairs its own up; called at UpdateAssist entry as a safety net.
-    static void ForceReleaseDragButton()
+    // Shared preflight and transport for both map gestures. Only the observed
+    // Nexus window is eligible, even when another application has focus.
+    static bool SendGesture(MapAssistTarget &target, const MapProj &view, ImVec2 from, ImVec2 to, bool drag)
     {
-        if (!s_dragButtonDown)
-            return;
-        INPUT up = MouseButton(MOUSEEVENTF_LEFTUP);
-        SendInput(1, &up, sizeof(INPUT));
-        s_dragButtonDown = false;
-        if (s_dragHaveRestore)
+        HWND window = reinterpret_cast<HWND>(Runtime::FocusedGameWindow());
+        MapInput::Desktop bounds{};
+        auto &screen = bounds.desktop;
+        screen.left = GetSystemMetrics(SM_XVIRTUALSCREEN);
+        screen.top = GetSystemMetrics(SM_YVIRTUALSCREEN);
+        screen.right = screen.left + GetSystemMetrics(SM_CXVIRTUALSCREEN);
+        screen.bottom = screen.top + GetSystemMetrics(SM_CYVIRTUALSCREEN);
+        POINT a{}, b{}, original{};
+        const auto display = ImGui::GetIO().DisplaySize;
+        if (!window || !GetClientRect(window, &bounds.client) || !ClientToScreen(window, &bounds.origin) ||
+            std::abs(display.x - bounds.client.right) > 1.f || std::abs(display.y - bounds.client.bottom) > 1.f ||
+            !bounds.Point(from.x, from.y, a) || !bounds.Point(to.x, to.y, b) ||
+            !GetCursorPos(&original) || !bounds.Contains(original) ||
+            WindowFromPoint(a) != window || WindowFromPoint(b) != window ||
+            Gw2Ui::PointerBlocked(from) || Gw2Ui::PointerBlocked(to) || !ReadyForInput(target) ||
+            window != GetForegroundWindow() || !view.Current() || !view.mapOpen || view.mapId != target.mapId)
         {
-            SetCursorPos(s_dragRestoreCursor.x, s_dragRestoreCursor.y);
-            s_dragHaveRestore = false;
+            target.lastTransport = MapAssistTransport::Blocked;
+            target.panStatus = "waiting for clear map";
+            return false;
         }
-    }
-
-    static const char *TransportLabel(MapAssistTransport transport)
-    {
-        switch (transport)
-        {
-        case MapAssistTransport::WndProc:
-            return "wndproc";
-        case MapAssistTransport::SendInput:
-            return "sendinput";
-        case MapAssistTransport::Blocked:
-            return "blocked";
-        default:
-            return "none";
-        }
-    }
-
-    static void CaptureWndProcDiagnostics(MapAssistTarget &target)
-    {
-        HWND hwnd = GetForegroundWindow();
-        target.lastWndProcHwnd = (uintptr_t)hwnd;
-        target.lastGameFocus = GameHasFocus();
-        target.lastTextboxFocus = TextboxHasFocus();
-        target.lastWantCaptureMouse = ImGui::GetIO().WantCaptureMouse;
-        target.lastWndProcClass.clear();
-        target.lastWndProcTitle.clear();
-        if (!hwnd)
-            return;
-
-        char cls[80]{};
-        if (GetClassNameA(hwnd, cls, (int)sizeof(cls)))
-            target.lastWndProcClass = cls;
-
-        char title[96]{};
-        if (GetWindowTextA(hwnd, title, (int)sizeof(title)))
-            target.lastWndProcTitle = title;
-    }
-
-    // GW2's world map pans only from REAL cursor motion (raw input), not from injected WndProc mouse
-    // messages -- those return "handled" but never move the canvas (the root cause of the regression after
-    // the SendInput drag fallback was removed). So the drag is a guarded SendInput: save the cursor, issue
-    // move->down->stepped-moves->up as ONE atomic batch over the map canvas, then restore the cursor.
-    // Atomic = the button is never left down across frames. Gated on game focus, no textbox, and the user
-    // not physically holding a mouse button (we yield to real input).
-    static constexpr int kDragSteps = 6;
-    static bool SendMapDragViaSendInput(ImVec2 fromClient, ImVec2 toClient)
-    {
-        if (!GameHasFocus() || TextboxHasFocus())
-            return false;
-        if ((GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0)
-            return false; // user holding LMB -> yield
-        if ((GetAsyncKeyState(VK_RBUTTON) & 0x8000) != 0)
-            return false; // user holding RMB -> yield
-
-        POINT from{}, to{}, original{};
-        if (!ClientPointToForegroundScreen(fromClient, from))
-            return false;
-        if (!ClientPointToForegroundScreen(toClient, to))
-            return false;
-        if (!GetCursorPos(&original))
-            return false;
-        s_dragRestoreCursor = original;
-        s_dragHaveRestore = true;
-
-        INPUT seq[2 + kDragSteps + 1]{};
-        int n = 0;
-        seq[n++] = MouseMoveAbsolute(from);
-        seq[n++] = MouseButton(MOUSEEVENTF_LEFTDOWN);
-        s_dragButtonDown = true;
-        for (int i = 1; i <= kDragSteps; ++i)
-        {
-            const float t = (float)i / (float)kDragSteps;
-            POINT p{(LONG)std::lround(from.x + (to.x - from.x) * t),
-                    (LONG)std::lround(from.y + (to.y - from.y) * t)};
-            seq[n++] = MouseMoveAbsolute(p);
-        }
-        seq[n++] = MouseButton(MOUSEEVENTF_LEFTUP);
-
-        const UINT sent = SendInput((UINT)n, seq, sizeof(INPUT));
-        SetCursorPos(original.x, original.y);
-        s_dragHaveRestore = false;
-        if (sent == (UINT)n)
-        {
-            s_dragButtonDown = false;
-            return true;
-        }
-        return false; // partial inject: keep s_dragButtonDown set so UpdateAssist's entry net releases it
-    }
-
-    static DragSendResult SendMapDrag(ImVec2 fromClient, ImVec2 toClient)
-    {
-        if (!GameHasFocus() || TextboxHasFocus())
-            return {false, MapAssistTransport::Blocked, 0, "input blocked focus/text"};
-        if ((GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0)
-            return {false, MapAssistTransport::Blocked, 0, "input blocked mouse"};
-
-        if (SendMapDragViaSendInput(fromClient, toClient))
-            return {true, MapAssistTransport::SendInput, 0, "drag sent sendinput"};
-        return {false, MapAssistTransport::Blocked, 0, "input blocked sendinput"};
-    }
-
-    static bool SendMapClickViaSendInput(ImVec2 client)
-    {
-        if (!GameHasFocus() || TextboxHasFocus())
-            return false;
-        if ((GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0)
-            return false;
-        if ((GetAsyncKeyState(VK_RBUTTON) & 0x8000) != 0)
-            return false;
-
-        POINT target{}, original{};
-        if (!ClientPointToForegroundScreen(client, target))
-            return false;
-        if (!GetCursorPos(&original))
-            return false;
-
-        INPUT input[3]{};
-        int n = 0;
-        input[n++] = MouseMoveAbsolute(target);
-        input[n++] = MouseButton(MOUSEEVENTF_LEFTDOWN);
-        input[n++] = MouseButton(MOUSEEVENTF_LEFTUP);
-
-        const UINT sent = SendInput((UINT)n, input, sizeof(INPUT));
-        SetCursorPos(original.x, original.y);
-        return sent == (UINT)n;
-    }
-
-    // The waypoint click that opens GW2's teleport confirmation. Real-cursor SendInput only -- injected
-    // WndProc clicks are ignored by the map just like the drag. The caller (TryClickWaypointAfterPan) gates
-    // this to fire exactly once, for a confirmed waypoint, then stops all further synthetic input.
-    static bool SendMapClick(ImVec2 client)
-    {
-        return SendMapClickViaSendInput(client);
+        const auto r = MapInput::Submit(bounds, a, b, drag, [](INPUT *p, unsigned n)
+                                        { return SendInput(n, p, sizeof(INPUT)); }, [&]
+                                        { return SetCursorPos(original.x, original.y) != FALSE; });
+        target.sent = r.sent;
+        target.expected = r.expected;
+        target.lastTransport = MapAssistTransport::SendInput;
+        if (!r.Complete())
+            target.Manual(!r.released ? "release failed" : !r.restored ? "restore failed"
+                                                                       : "incomplete input");
+        return r.Complete();
     }
 
     static bool InvokeMapFocusPlayer()
@@ -413,17 +247,6 @@ namespace
         }
     }
 
-    static const char *FocusProbeState(const MapAssistTarget &target)
-    {
-        if (target.focusProbeWaiting)
-            return "waiting";
-        if (target.focusProbeDone)
-            return target.focusProbeInvoked ? "done" : "unavailable";
-        if (target.focusProbeRequested)
-            return "pending";
-        return "off";
-    }
-
     static void DrawMapDiagnostics(ImDrawList *dl, const MapProj &m, const Config &cfg,
                                    const GuideState &st, const Mumble::Context &ctx)
     {
@@ -453,7 +276,7 @@ namespace
             std::snprintf(lines[n++], sizeof(lines[0]),
                           "map assist: center %.1f, %.1f  scale %.3f",
                           ctx.MapCenterX, ctx.MapCenterY, ctx.MapScale);
-            if (st.mapAssist.active)
+            if (st.mapAssist.Active())
             {
                 const MapAssistTarget &target = st.mapAssist;
                 const float errX = target.cx - ctx.MapCenterX;
@@ -463,7 +286,7 @@ namespace
                 const float pxLen = Length(ImVec2(pxX, pxY));
                 const ImVec2 center(m.bMin.x + m.bSize.x * 0.5f, m.bMin.y + m.bSize.y * 0.5f);
                 const char *status = target.panStatus.empty() ? "-" : target.panStatus.c_str();
-                if (target.panDone && pxLen > kAssistCloseEnoughTolerance)
+                if (target.phase == Phase::Centered && pxLen > MapAssistTarget::CloseEnoughPx)
                     status = "drift after centered";
                 std::snprintf(lines[n++], sizeof(lines[0]),
                               "target %.1f, %.1f  attempts %d  status:%s",
@@ -476,35 +299,22 @@ namespace
                               target.lastRequestedX, target.lastRequestedY,
                               target.lastMovedX, target.lastMovedY,
                               target.panGainX, target.panGainY,
-                              target.fineAttempts, kAssistMaxFineAttempts);
+                              target.fineAttempts, MapAssistTarget::MaxFineAttempts);
                 std::snprintf(lines[n++], sizeof(lines[0]),
-                              "transport %s  wnd:%d send:%d zero:%d/%d wndRet:%lld",
-                              TransportLabel(target.lastTransport),
-                              target.wndProcDragAttempts, target.sendInputDragAttempts,
-                              target.consecutiveZeroMoveReadbacks, target.zeroMoveReadbacks,
-                              (long long)target.lastWndProcResult);
+                              "transport %s  sent %u/%u  zero %d/%d  opening checks %d",
+                              target.TransportLabel(), target.sent, target.expected,
+                              target.consecutiveZeroMoveReadbacks, target.zeroMoveReadbacks, target.openingChecks);
                 std::snprintf(lines[n++], sizeof(lines[0]),
-                              "focus game:%s text:%s imgui:%s hwnd:%p",
-                              target.lastGameFocus ? "yes" : "no",
-                              target.lastTextboxFocus ? "yes" : "no",
-                              target.lastWantCaptureMouse ? "yes" : "no",
-                              (void *)target.lastWndProcHwnd);
-                std::snprintf(lines[n++], sizeof(lines[0]),
-                              "window %s | %s",
-                              target.lastWndProcClass.empty() ? "-" : target.lastWndProcClass.c_str(),
-                              target.lastWndProcTitle.empty() ? "-" : target.lastWndProcTitle.c_str());
-                std::snprintf(lines[n++], sizeof(lines[0]),
-                              "flags requested:%s done:%s waiting:%s  probe:%s",
-                              target.panRequested ? "yes" : "no",
-                              target.panDone ? "yes" : "no",
-                              (target.waitingForReadback || target.centerConfirmWaiting) ? "yes" : "no",
-                              FocusProbeState(target));
+                              "focus game:%s text:%s imgui:%s  assisting:%s  probe:%s",
+                              target.lastGameFocus ? "yes" : "no", target.lastTextboxFocus ? "yes" : "no",
+                              target.lastWantCaptureMouse ? "yes" : "no", target.Assisting() ? "yes" : "no",
+                              target.ProbeLabel());
                 std::snprintf(lines[n++], sizeof(lines[0]),
                               "click waypoint:%s known:%s requested:%s done:%s status:%s",
-                              target.waypointTarget ? "yes" : "no",
+                              target.mode == MapAssistMode::Travel ? "yes" : "no",
                               target.waypointKnown ? "yes" : "no",
-                              target.waypointClickRequested ? "yes" : "no",
-                              target.waypointClickDone ? "yes" : "no",
+                              target.clickArmed ? "yes" : "no",
+                              target.phase == Phase::Clicked ? "yes" : "no",
                               target.waypointClickStatus.empty() ? "-" : target.waypointClickStatus.c_str());
                 std::snprintf(lines[n++], sizeof(lines[0]),
                               "probe before %.1f, %.1f  after %.1f, %.1f  player %.1f, %.1f",
@@ -546,77 +356,6 @@ namespace
         }
     }
 
-    static bool TryClickWaypointAfterPan(const Config &cfg, MapAssistTarget &target,
-                                         const MapProj &m, ImVec2 screenTarget, double now)
-    {
-        if (target.mode != MapAssistMode::Travel)
-        {
-            target.waypointClickRequested = false;
-            if (target.waypointClickStatus.empty() || target.waypointClickStatus == "armed")
-                target.waypointClickStatus = "show only";
-            return false;
-        }
-
-        if (!target.waypointTarget)
-        {
-            if (target.waypointClickStatus.empty())
-                target.waypointClickStatus = "not waypoint";
-            return false;
-        }
-
-        if (!target.waypointKnown)
-        {
-            target.waypointClickRequested = false;
-            if (!target.waypointClickDone)
-                target.waypointClickStatus = "locked";
-            return false;
-        }
-
-        if (!cfg.mapAssistClickWaypoint)
-        {
-            target.waypointClickRequested = false;
-            if (!target.waypointClickDone)
-                target.waypointClickStatus = "disabled";
-            return false;
-        }
-
-        if (!target.panDone || target.waypointClickDone || !target.waypointClickRequested)
-            return false;
-
-        const ImVec2 min(m.bMin.x + kAssistVisibleMargin, m.bMin.y + kAssistVisibleMargin);
-        const ImVec2 max(m.bMin.x + m.bSize.x - kAssistVisibleMargin, m.bMin.y + m.bSize.y - kAssistVisibleMargin);
-        if (!PointInRect(screenTarget, min, max))
-        {
-            target.waypointClickRequested = false;
-            target.waypointClickStatus = "offscreen";
-            return false;
-        }
-
-        if (target.waypointClickTime <= 0.0)
-        {
-            target.waypointClickTime = now + kAssistWaypointClickDelaySeconds;
-            target.waypointClickStatus = "delay";
-            return false;
-        }
-
-        if (now < target.waypointClickTime)
-        {
-            target.waypointClickStatus = "delay";
-            return false;
-        }
-
-        if (SendMapClick(screenTarget))
-        {
-            target.waypointClickRequested = false;
-            target.waypointClickDone = true;
-            target.waypointClickStatus = "sent";
-            target.panStatus = "waypoint clicked";
-            return true;
-        }
-
-        target.waypointClickStatus = "input blocked";
-        return false;
-    }
 }
 
 // Draw the active route as a flat polyline on the in-game FULLSCREEN MAP (when open) or the MINIMAP /
@@ -645,6 +384,7 @@ static int CircleKindIndex(const std::string &t)
 void MapRenderer::Draw(const Config &cfg, const GuideState &st, Travel::Controller &travel,
                        Follow::TrailFollower &follower, ProgressStore &progress, const DpiState &dpi)
 {
+    mapProj_ = {};
     const bool live = GameIsLive(); // update the freshness tracker every frame (before any early-out below)
     if (!cfg.showGuide || !MumbleLink)
         return;
@@ -652,8 +392,8 @@ void MapRenderer::Draw(const Config &cfg, const GuideState &st, Travel::Controll
     // after a teleport leaves a STALE map id + open-map flag, so without this the map trail bleeds through it.
     if (!live)
         return;
-    const auto &ctx = MumbleLink->Context;
-    const bool mapOpen = IsMapOpen();
+    const auto ctx = MumbleLink->Context;
+    const bool mapOpen = Mumble::UiState::Has(ctx.UIState, Mumble::UiState::MapOpen);
     // The compass only exists during active gameplay; the open map can show while IsGameplay is false.
     if (!mapOpen && (!NexusLink || !NexusLink->IsGameplay))
         return;
@@ -669,7 +409,9 @@ void MapRenderer::Draw(const Config &cfg, const GuideState &st, Travel::Controll
     const float openM = cfg.mapScaleCustom ? cfg.mapOpenScale : 1.0f; // optional fine-tune multiplier (default 1 = pure auto)
     const float miniM = cfg.mapScaleCustom ? cfg.miniMapScale : 1.0f;
     const float scale = mapOpen ? (base * openM) : (base * miniM);
-    if (scale <= 0.f)
+    if (!std::isfinite(scale) || scale <= 0.f || !std::isfinite(W) || !std::isfinite(H) ||
+        !std::isfinite(ctx.MapCenterX) || !std::isfinite(ctx.MapCenterY) || !std::isfinite(ctx.CompassRotation) ||
+        W <= 2 * kAssistVisibleMargin || H <= 2 * kAssistVisibleMargin)
         return;
     ImVec2 bMin, bSize;
     if (mapOpen)
@@ -692,11 +434,14 @@ void MapRenderer::Draw(const Config &cfg, const GuideState &st, Travel::Controll
         bSize = ImVec2(vw, vh);
     }
 
+    if (bSize.x <= 0.f || bSize.y <= 0.f)
+        return;
+
     // Publish the projection so HandleClick can reuse it (project the pin to screen for the minimap clear),
     // then project() is just the shared ContinentToMapScreen reading it -> one implementation, no drift.
     mapProj_ = MapProj{true, mapOpen, !mapOpen && IsCompassRotationEnabled(), bMin, bSize, scale,
                        std::cos(ctx.CompassRotation), std::sin(ctx.CompassRotation),
-                       ctx.MapCenterX, ctx.MapCenterY};
+                       ctx.MapCenterX, ctx.MapCenterY, ctx.MapScale, ctx.MapId};
     auto project = [this](const ImVec2 &cp) -> ImVec2
     { return ContinentToMapScreen(cp.x, cp.y); };
 
@@ -835,8 +580,10 @@ void MapRenderer::Draw(const Config &cfg, const GuideState &st, Travel::Controll
         const float avY = MumbleLink->AvatarPosition.Y;
         auto drawRange = [&](int start, int end)
         {
-            if (start < 0) start = 0;
-            if (end >= (int)st.trailCont.size()) end = (int)st.trailCont.size() - 1;
+            if (start < 0)
+                start = 0;
+            if (end >= (int)st.trailCont.size())
+                end = (int)st.trailCont.size() - 1;
             if (end <= start)
                 return;
             ImVec2 prev = project(st.trailCont[start]);
@@ -995,33 +742,23 @@ void MapRenderer::Draw(const Config &cfg, const GuideState &st, Travel::Controll
 
 void MapRenderer::UpdateAssist(const Config &cfg, GuideState &st, ProgressStore &progress)
 {
-    ForceReleaseDragButton(); // safety net: never carry a synthetic left-button-down between frames
-    if (!cfg.showGuide)
+    auto &a = st.mapAssist;
+    const double now = MapAssistTarget::Now();
+    const bool open = MumbleLink && IsMapOpen();
+    const bool live = GameIsLive();
+    a.Observe(now, cfg.showGuide && Runtime::FocusedGameWindow(), open, CurrentMapId(), st.currentChar,
+              a.Active() && !a.stepId.empty() && !a.stepConfirmedAtStart && progress.IsConfirmed(st.currentChar, a.stepId),
+              live);
+    if (!open || !live)
         return;
-    const bool mapOpen = MumbleLink && IsMapOpen();
-    if (st.mapAssist.active)
+    const uint32_t tick = MumbleLink->UITick;
+    if (!mapProj_.Current())
     {
-        if (!st.mapAssist.stepId.empty() &&
-            !st.mapAssist.stepConfirmedAtStart &&
-            progress.IsConfirmed(st.currentChar, st.mapAssist.stepId))
-        {
-            st.mapAssist = MapAssistTarget{};
-        }
-        else if (st.mapAssist.mapOpenedSeen && !mapOpen)
-        {
-            st.mapAssist = MapAssistTarget{};
-        }
-        else if (mapOpen)
-        {
-            st.mapAssist.mapOpenedSeen = true;
-        }
+        a.InvalidateView();
+        return;
     }
-
-    if (!MumbleLink || !mapOpen || !mapProj_.valid || !mapProj_.mapOpen)
-        return;
-    const auto &ctx = MumbleLink->Context;
-    if (mapProj_.scale <= 0.f)
-        return;
+    const auto ctx = MumbleLink->Context;
+    const MapAssistTarget::View view{tick, mapProj_.cenX, mapProj_.cenY, mapProj_.scale};
 
     ImDrawList *dl = ImGui::GetForegroundDrawList();
     auto drawDiagnostics = [&]()
@@ -1030,288 +767,112 @@ void MapRenderer::UpdateAssist(const Config &cfg, GuideState &st, ProgressStore 
             DrawMapDiagnostics(dl, mapProj_, cfg, st, ctx);
     };
 
-    if (!st.mapAssist.active)
+    if (!a.Active())
     {
         drawDiagnostics();
         return;
     }
-    if (st.mapAssist.mapId != 0 && CurrentMapId() != 0 && CurrentMapId() != st.mapAssist.mapId)
-    {
-        st.mapAssist = MapAssistTarget{};
-        drawDiagnostics();
-        return;
-    }
-
-    const double now = ImGui::GetTime();
-    if (st.mapAssist.waitingForReadback && now >= st.mapAssist.nextPanTime)
-    {
-        const float movedX = (ctx.MapCenterX - st.mapAssist.lastMapCenterX) / mapProj_.scale;
-        const float movedY = (ctx.MapCenterY - st.mapAssist.lastMapCenterY) / mapProj_.scale;
-        st.mapAssist.lastMovedX = movedX;
-        st.mapAssist.lastMovedY = movedY;
-        const float requestedLen = Length(ImVec2(st.mapAssist.lastRequestedX, st.mapAssist.lastRequestedY));
-        const float movedLen = Length(ImVec2(movedX, movedY));
-        const bool zeroMove = requestedLen >= 10.f && movedLen <= kAssistZeroMoveReadbackPx;
-        if (zeroMove)
-        {
-            ++st.mapAssist.zeroMoveReadbacks;
-            ++st.mapAssist.consecutiveZeroMoveReadbacks;
-            st.mapAssist.panStatus = st.mapAssist.lastTransport == MapAssistTransport::WndProc
-                                         ? "zero move wndproc"
-                                         : "zero move";
-        }
-        else
-        {
-            st.mapAssist.consecutiveZeroMoveReadbacks = 0;
-            st.mapAssist.panStatus = movedLen > kAssistZeroMoveReadbackPx ? "readback moved" : "readback";
-        }
-        UpdateMeasuredPanGain(st.mapAssist.lastRequestedX, movedX, st.mapAssist.panGainX, st.mapAssist.panCalX);
-        UpdateMeasuredPanGain(st.mapAssist.lastRequestedY, movedY, st.mapAssist.panGainY, st.mapAssist.panCalY);
-
-        // Are we still closing on the target? Tracked per READBACK (not per frame -- the map does not move
-        // between attempts, so a per-frame test would call a healthy pan diverging within three frames).
-        const float errLen = Length(ImVec2(st.mapAssist.cx - ctx.MapCenterX, st.mapAssist.cy - ctx.MapCenterY));
-        if (st.mapAssist.lastErrorLen < 0.f || errLen < st.mapAssist.lastErrorLen - 8.f)
-            st.mapAssist.divergeReadbacks = 0;
-        else
-            ++st.mapAssist.divergeReadbacks;
-        st.mapAssist.lastErrorLen = errLen;
-        st.mapAssist.waitingForReadback = false;
-    }
-
-    // Runaway guard: the pan has stopped closing on its target. Leaving the active zone's rect used to end the
-    // pan here, but that is what EVERY cross-zone pan does -- it stalled them in open water partway to the
-    // target -- and it says nothing about whether the pan is working. Failing to converge does.
-    if (st.mapAssist.divergeReadbacks >= 3)
-    {
-        st.mapAssist.panRequested = false;
-        st.mapAssist.waitingForReadback = false;
-        st.mapAssist.centerConfirmWaiting = false;
-        st.mapAssist.panStatus = "lost target";
-    }
+    const bool ready = ReadyForInput(a);
+    const bool viewReady = a.UpdateView(now, view);
 
     const ImVec2 center(mapProj_.bMin.x + mapProj_.bSize.x * 0.5f, mapProj_.bMin.y + mapProj_.bSize.y * 0.5f);
-    st.mapAssist.lastErrorX = st.mapAssist.cx - ctx.MapCenterX;
-    st.mapAssist.lastErrorY = st.mapAssist.cy - ctx.MapCenterY;
-    ImVec2 delta(st.mapAssist.lastErrorX / mapProj_.scale,
-                 st.mapAssist.lastErrorY / mapProj_.scale);
+    a.lastErrorX = a.cx - view.x;
+    a.lastErrorY = a.cy - view.y;
+    const ImVec2 delta(a.lastErrorX / view.scale, a.lastErrorY / view.scale);
     const ImVec2 target(center.x + delta.x, center.y + delta.y);
-    if (!st.mapAssist.waypointClickDone) // once the click fired, hide our marker so it can't cover GW2's teleport confirmation
-        DrawAssistMarker(dl, mapProj_, target, st.mapAssist);
-
-    if (!cfg.mapAssistFocusProbe)
-        st.mapAssist.focusProbeRequested = false;
-
-    if (st.mapAssist.focusProbeWaiting)
-    {
-        st.mapAssist.panStatus = "focus wait";
-        if (now < st.mapAssist.focusProbeReadbackTime)
-        {
-            drawDiagnostics();
-            return;
-        }
-
-        st.mapAssist.focusProbeAfterX = ctx.MapCenterX;
-        st.mapAssist.focusProbeAfterY = ctx.MapCenterY;
-        st.mapAssist.focusProbeWaiting = false;
-        st.mapAssist.focusProbeDone = true;
-        st.mapAssist.nextPanTime = now + 0.10;
-        st.mapAssist.panStatus = "focus readback";
-        drawDiagnostics();
-        return;
-    }
-
-    if (st.mapAssist.focusProbeRequested)
-    {
-        st.mapAssist.focusProbeRequested = false;
-        st.mapAssist.focusProbeBeforeX = ctx.MapCenterX;
-        st.mapAssist.focusProbeBeforeY = ctx.MapCenterY;
-        st.mapAssist.focusProbeAfterX = ctx.MapCenterX;
-        st.mapAssist.focusProbeAfterY = ctx.MapCenterY;
-        st.mapAssist.focusProbePlayerX = ctx.PlayerX;
-        st.mapAssist.focusProbePlayerY = ctx.PlayerY;
-        st.mapAssist.focusProbeInvoked = false;
-        st.mapAssist.focusProbeDone = false;
-
-        if (GameHasFocus() && !TextboxHasFocus() && InvokeMapFocusPlayer())
-        {
-            st.mapAssist.focusProbeInvoked = true;
-            st.mapAssist.focusProbeWaiting = true;
-            st.mapAssist.focusProbeReadbackTime = now + kAssistFocusReadbackSeconds;
-            st.mapAssist.panStatus = "focus sent";
-        }
-        else
-        {
-            st.mapAssist.focusProbeDone = true;
-            st.mapAssist.nextPanTime = now + 0.10;
-            st.mapAssist.panStatus = "focus unavailable";
-        }
-        drawDiagnostics();
-        return;
-    }
-
     const float len = Length(delta);
-    if (st.mapAssist.panDone)
+    if (!std::isfinite(len))
     {
-        if (len <= kAssistCenterTolerance)
+        a.Manual("invalid projection");
+        return;
+    }
+    if (a.phase != Phase::Clicked)
+        DrawAssistMarker(dl, mapProj_, target, a);
+    if (!viewReady)
+        return drawDiagnostics();
+
+    if (a.phase == Phase::ClickDelay)
+    {
+        const bool confirmed = !a.waypointStepId.empty() && progress.IsConfirmed(st.currentChar, a.waypointStepId);
+        const bool inRange = len <= MapAssistTarget::CloseEnoughPx &&
+                             PointInRect(target, ImVec2(kAssistVisibleMargin, kAssistVisibleMargin),
+                                         ImVec2(mapProj_.bSize.x - kAssistVisibleMargin, mapProj_.bSize.y - kAssistVisibleMargin));
+        if (a.CanClick(now, cfg.mapAssistClickWaypoint, confirmed, inRange) && ready &&
+            SendGesture(a, mapProj_, target, target, false))
         {
-            st.mapAssist.centerConfirmWaiting = false;
-            st.mapAssist.panStatus = "centered";
+            a.phase = Phase::Clicked;
+            a.clickArmed = false;
+            a.waypointClickStatus = "sent";
         }
-        else if (len <= kAssistCloseEnoughTolerance)
+        return drawDiagnostics();
+    }
+    if (now < a.nextPanTime)
+        return drawDiagnostics();
+
+    if (a.phase == Phase::RecenterReadback)
+    {
+        a.focusProbeAfterX = view.x;
+        a.focusProbeAfterY = view.y;
+        a.probe = Probe::Done;
+        a.Advance(Phase::Pan, now, 0.10, "focus readback");
+        return drawDiagnostics();
+    }
+    if (!ready)
+    {
+        a.panStatus = "waiting for input";
+        return drawDiagnostics();
+    }
+    if (!cfg.mapAssistFocusProbe)
+        a.probe = Probe::Off;
+    if (a.probe == Probe::Pending)
+    {
+        a.focusProbeBeforeX = view.x;
+        a.focusProbeBeforeY = view.y;
+        a.focusProbePlayerX = ctx.PlayerX;
+        a.focusProbePlayerY = ctx.PlayerY;
+        if (mapProj_.Current() && InvokeMapFocusPlayer())
         {
-            st.mapAssist.centerConfirmWaiting = false;
-            st.mapAssist.panStatus = "close enough";
+            a.probe = Probe::Waiting;
+            a.Advance(Phase::RecenterReadback, now, kAssistFocusReadbackSeconds, "focus sent");
         }
         else
         {
-            st.mapAssist.panStatus = "drift after centered";
+            a.probe = Probe::Unavailable;
+            a.Advance(Phase::Pan, now, 0.10, "focus unavailable");
         }
-        TryClickWaypointAfterPan(cfg, st.mapAssist, mapProj_, target, now);
-        drawDiagnostics();
-        return;
+        return drawDiagnostics();
     }
+    if (!a.ShouldDrag(now, len))
+        return drawDiagnostics();
 
-    if (st.mapAssist.centerConfirmWaiting)
-    {
-        if (len > kAssistCenterTolerance)
-        {
-            st.mapAssist.centerConfirmWaiting = false;
-            st.mapAssist.panStatus = "confirm drift";
-        }
-        else if (now < st.mapAssist.centerConfirmTime)
-        {
-            st.mapAssist.panStatus = "confirming";
-            drawDiagnostics();
-            return;
-        }
-        else
-        {
-            st.mapAssist.centerConfirmWaiting = false;
-            st.mapAssist.panDone = true;
-            st.mapAssist.panRequested = false;
-            st.mapAssist.panStatus = "centered";
-            drawDiagnostics();
-            return;
-        }
-    }
-
-    if (len <= kAssistCenterTolerance)
-    {
-        st.mapAssist.centerConfirmWaiting = true;
-        st.mapAssist.centerConfirmTime = now + kAssistCenterConfirmSeconds;
-        st.mapAssist.panStatus = "confirming";
-        drawDiagnostics();
-        return;
-    }
-
-    if (st.mapAssist.fineAttempts >= kAssistMaxFineAttempts && len <= kAssistCloseEnoughTolerance)
-    {
-        st.mapAssist.centerConfirmWaiting = false;
-        st.mapAssist.panDone = true;
-        st.mapAssist.panRequested = false;
-        st.mapAssist.panStatus = "close enough";
-        drawDiagnostics();
-        return;
-    }
-
-    if (!st.mapAssist.panRequested)
-    {
-        drawDiagnostics();
-        return;
-    }
     // Size the budget to the distance still to cover, never shrinking below what has already been spent. It
     // self-corrects: the first estimate uses an uncalibrated gain, and once UpdateMeasuredPanGain has measured
     // the real drag sensitivity the estimate is re-taken (a too-low first guess can grow, up to the ceiling).
     {
-        const float gain = 0.5f * (st.mapAssist.panGainX + st.mapAssist.panGainY);
-        const int want = st.mapAssist.panAttempts + PanAttemptsNeeded(len, gain, mapProj_.bSize) + 4;
-        st.mapAssist.panBudget = std::clamp(std::max(st.mapAssist.panBudget, want),
-                                            kAssistMinPanAttempts, kAssistMaxPanAttempts);
+        const float gain = 0.5f * (a.panGainX + a.panGainY);
+        const int want = a.panAttempts + PanAttemptsNeeded(len, gain, mapProj_.bSize) + 4;
+        a.panBudget = std::clamp(std::max(a.panBudget, want),
+                                 kAssistMinPanAttempts, kAssistMaxPanAttempts);
     }
-    if (st.mapAssist.panAttempts >= st.mapAssist.panBudget)
+    if (a.panAttempts >= a.panBudget)
     {
-        st.mapAssist.panRequested = false;
-        st.mapAssist.panStatus = "attempt cap";
-        // Say so. Silently abandoning the map wherever it got to is why this read as "it took me to the wrong
-        // place" rather than "it did not finish" -- for a cross-continent pan that spot is open ocean.
-        if (!st.mapAssist.panGaveUpNotified)
-        {
-            st.mapAssist.panGaveUpNotified = true;
-            Notify::Push(Notify::Kind::Info, "Map didn't reach the target",
-                         st.mapAssist.label.empty()
-                             ? std::string("Ran out of map drags before getting there.")
-                             : (st.mapAssist.label + " is too far to scroll to from here."));
-        }
-        drawDiagnostics();
-        return;
-    }
-
-    if (st.mapAssist.waitingForReadback)
-    {
-        st.mapAssist.panStatus = "waiting";
-        drawDiagnostics();
-        return;
-    }
-    if (now < st.mapAssist.nextPanTime)
-    {
-        st.mapAssist.panStatus = "delay";
-        drawDiagnostics();
-        return;
-    }
-    if (ImGui::GetIO().WantCaptureMouse)
-    {
-        CaptureWndProcDiagnostics(st.mapAssist);
-        st.mapAssist.panStatus = "waiting imgui mouse";
-        st.mapAssist.nextPanTime = now + 0.05;
-        drawDiagnostics();
-        return;
+        a.Manual("attempt cap");
+        Notify::Push(Notify::Kind::Info, "Map didn't reach the target",
+                     a.label.empty() ? "Try moving the map manually." : a.label + " is too far to scroll to from here.");
+        return drawDiagnostics();
     }
 
     const float dragMargin = std::min(140.f, std::min(mapProj_.bSize.x, mapProj_.bSize.y) * 0.16f);
     const ImVec2 dragMin(mapProj_.bMin.x + dragMargin, mapProj_.bMin.y + dragMargin);
     const ImVec2 dragMax(mapProj_.bMin.x + mapProj_.bSize.x - dragMargin, mapProj_.bMin.y + mapProj_.bSize.y - dragMargin);
-    ImVec2 dragRequested{};
     const bool finePhase = PointInRect(target, dragMin, dragMax);
-
-    if (st.mapAssist.panAttempts == 0 && !finePhase)
-    {
-        // First drag: a small fixed-size probe in the target direction to MEASURE GW2's map-drag
-        // sensitivity (observed ~8x) before committing to a gain-scaled drag -- avoids the initial fling
-        // that flung the map past the zone and caused the up/down oscillation. (Near targets are already
-        // in the fine band and skip the probe -- the conservative default gain keeps those small.)
-        const float L = std::max(1.f, Length(delta));
-        dragRequested = ImVec2(delta.x / L * kAssistProbeDrag, delta.y / L * kAssistProbeDrag);
-        st.mapAssist.panStatus = "probe";
-    }
-    else if (finePhase)
-    {
-        // Fine phase: once visible, keep using the measured pan gain and smaller capped center drags.
-        // Pulling the marker directly to center can over-correct because GW2's map drag response is not 1:1.
-        dragRequested = ImVec2(delta.x * std::clamp(st.mapAssist.panGainX * kAssistFineGainScale, kAssistFineMinGain, kAssistMaxGain),
-                               delta.y * std::clamp(st.mapAssist.panGainY * kAssistFineGainScale, kAssistFineMinGain, kAssistMaxGain));
-        st.mapAssist.panStatus = "fine damped";
-    }
-    else
-    {
-        delta.x *= std::clamp(st.mapAssist.panGainX, kAssistMinGain, kAssistMaxGain);
-        delta.y *= std::clamp(st.mapAssist.panGainY, kAssistMinGain, kAssistMaxGain);
-        dragRequested = delta;
-        st.mapAssist.panStatus = "coarse";
-    }
-
     const float maxDrag = finePhase
-                              ? (st.mapAssist.fineAttempts == 0
+                              ? (a.fineAttempts == 0
                                      ? std::min(96.f, std::max(56.f, std::min(mapProj_.bSize.x, mapProj_.bSize.y) * 0.085f))
                                      : std::min(64.f, std::max(42.f, std::min(mapProj_.bSize.x, mapProj_.bSize.y) * 0.060f)))
                               : CoarseMaxDrag(mapProj_.bSize);
-    const float dragLen = Length(dragRequested);
-    if (dragLen > maxDrag)
-    {
-        const float scale = maxDrag / dragLen;
-        dragRequested.x *= scale;
-        dragRequested.y *= scale;
-    }
+    const auto drag = a.PlanDrag(delta.x, delta.y, finePhase, maxDrag);
+    const ImVec2 dragRequested(drag.x, drag.y);
 
     // Anchor the grab point OFF-CENTRE so the drag's mouse-DOWN never lands on a waypoint sitting at the
     // screen centre, nor on GW2's teleport-confirm dialog (which appears centred) -- that centre press was
@@ -1321,48 +882,26 @@ void MapRenderer::UpdateAssist(const Config &cfg, GuideState &st, ProgressStore 
     const ImVec2 perp = (anchorLen > 1.f) ? ImVec2(-dragRequested.y / anchorLen, dragRequested.x / anchorLen)
                                           : ImVec2(0.f, 1.f);
     const float anchorOff = std::min(mapProj_.bSize.x, mapProj_.bSize.y) * 0.22f;
-    const ImVec2 from = ClampPoint(ImVec2(center.x + perp.x * anchorOff, center.y + perp.y * anchorOff), dragMin, dragMax);
-    const ImVec2 to = ClampPoint(ImVec2(from.x - dragRequested.x, from.y - dragRequested.y), dragMin, dragMax);
-    dragRequested = ImVec2(from.x - to.x, from.y - to.y);
-
-    if (Length(dragRequested) < 5.f)
+    ImVec2 from{}, to{};
+    for (float side : {1.f, -1.f})
     {
-        st.mapAssist.panRequested = false;
-        st.mapAssist.panStatus = "drag too small";
+        from = ClampPoint(ImVec2(center.x + perp.x * anchorOff * side, center.y + perp.y * anchorOff * side),
+                          dragMin, dragMax);
+        to = ClampPoint(ImVec2(from.x - dragRequested.x, from.y - dragRequested.y), dragMin, dragMax);
+        if (!Gw2Ui::PointerBlocked(from) && !Gw2Ui::PointerBlocked(to))
+            break;
+    }
+    const ImVec2 actualDrag(from.x - to.x, from.y - to.y);
+
+    if (Length(actualDrag) < MapAssistTarget::MinDragPx)
+    {
+        a.Manual("drag too small");
         drawDiagnostics();
         return;
     }
 
-    st.mapAssist.lastDragFromX = from.x;
-    st.mapAssist.lastDragFromY = from.y;
-    st.mapAssist.lastDragToX = to.x;
-    st.mapAssist.lastDragToY = to.y;
-    CaptureWndProcDiagnostics(st.mapAssist);
-    const DragSendResult dragResult = SendMapDrag(from, to);
-    st.mapAssist.lastTransport = dragResult.transport;
-    st.mapAssist.lastWndProcResult = dragResult.wndProcResult;
-    if (dragResult.sent)
-    {
-        ++st.mapAssist.panAttempts;
-        if (dragResult.transport == MapAssistTransport::WndProc)
-            ++st.mapAssist.wndProcDragAttempts;
-        else if (dragResult.transport == MapAssistTransport::SendInput)
-            ++st.mapAssist.sendInputDragAttempts;
-        if (finePhase)
-            ++st.mapAssist.fineAttempts;
-        st.mapAssist.lastMapCenterX = ctx.MapCenterX;
-        st.mapAssist.lastMapCenterY = ctx.MapCenterY;
-        st.mapAssist.lastRequestedX = dragRequested.x;
-        st.mapAssist.lastRequestedY = dragRequested.y;
-        st.mapAssist.waitingForReadback = true;
-        st.mapAssist.centerConfirmWaiting = false;
-        st.mapAssist.nextPanTime = now + kAssistPanReadbackSeconds;
-        st.mapAssist.panStatus = dragResult.status;
-    }
-    else
-    {
-        st.mapAssist.panStatus = dragResult.status;
-    }
+    if (SendGesture(a, mapProj_, from, to, true))
+        a.DragSent(now, view, {actualDrag.x, actualDrag.y}, finePhase);
     drawDiagnostics();
 }
 
@@ -1372,82 +911,39 @@ void MapRenderer::UpdateAssist(const Config &cfg, GuideState &st, ProgressStore 
 // map directly; the minimap via the published mapProj_ / MapScreenToContinent (un-rotating the compass).
 void MapRenderer::HandleClick(const Config &cfg, GuideState &st, Travel::Controller &travel)
 {
-    if (!cfg.showGuide || st.inDungeon || !MumbleLink)
+    // Native map clicks often bypass ImGui. Observe the edge before any
+    // synthetic batch is submitted so the user's map interaction wins.
+    const bool down = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+    const bool clicked = down && !leftDown_;
+    leftDown_ = down;
+    if (!clicked || !cfg.showGuide || ImGui::GetIO().WantCaptureMouse || !Runtime::FocusedGameWindow())
         return;
-    const bool mapOpen = IsMapOpen();
+    if (IsMapOpen() && st.mapAssist.Assisting())
+        st.mapAssist.Manual("manual input");
+    if (st.inDungeon || !mapProj_.Current())
+        return;
 
-    // Detect the left-click EDGE + the Alt modifier via Win32, NOT ImGui io: Nexus doesn't reliably feed
-    // game-map clicks / modifier state into ImGui's io (io.MouseClicked / io.KeyAlt stay false there), so
-    // an Alt+click on the map went undetected. GetAsyncKeyState reads the real key state regardless.
-    static bool s_prevLDown = false;
-    const bool lDown = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
-    const bool clicked = lDown && !s_prevLDown;
-    s_prevLDown = lDown;
-    if (!clicked || ImGui::GetIO().WantCaptureMouse)
-        return; // not a fresh click, or over an addon window
-    const ImVec2 m = ImGui::GetMousePos();
+    const ImVec2 mouse = ImGui::GetMousePos();
+    const auto &view = mapProj_;
+    if (!PointInRect(mouse, view.bMin, {view.bMin.x + view.bSize.x, view.bMin.y + view.bSize.y}))
+        return;
 
-    if (mapOpen)
+    // Both surfaces use the same projection as the pin, including compass rotation.
+    float cx, cy;
+    if (travel.HasPersonalAt(cx, cy))
     {
-        const bool alt = (GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
-        // Use Draw's PUBLISHED open-map projection (which is DPI-corrected AND carries the optional
-        // fine-tune multiplier) so the placed continent point matches EXACTLY where the pin draws. The old
-        // inline MapScale/UiScaleNow scale ignored the DPI correction, so under DPI scaling (game DPI != Nexus
-        // DPI) the pin landed off to the side of GW2's own marker. Screen<->continent both via mapProj_ now.
-        if (!mapProj_.valid || !mapProj_.mapOpen)
-            return; // wait for Draw's open-map projection
-        // Click (near) the existing pin -> clear it (compare in SCREEN space, ~20px, like the minimap path).
-        float px, py;
-        if (travel.HasPersonalAt(px, py))
-        {
-            const ImVec2 pin = ContinentToMapScreen(px, py);
-            const float dx = m.x - pin.x, dy = m.y - pin.y;
-            if (std::sqrt(dx * dx + dy * dy) <= 20.f)
-            {
-                travel.Clear();
-                return;
-            }
-        }
-        // Placing a new target is Alt-only; a plain click elsewhere is just normal map interaction.
-        if (alt)
-        {
-            float cx, cy;
-            MapScreenToContinent(m, cx, cy);
-            travel.SetPersonalTarget(cx, cy);
-            st.travelOffer = WaypointTravelOffer{};
-            st.targetSwitch = TargetSwitchPrompt{};
-        }
-        return;
-    }
-
-    // MINIMAP: same actions as the open map. Use Draw's PUBLISHED projection -- clear by projecting our
-    // pin to screen (comparing in SCREEN space avoids inverting the rotated compass for the test), place via
-    // MapScreenToContinent. mapProj_ is last frame's (Render runs this before Draw) but the compass is
-    // stable, so that's fine; the !mapOpen check below skips the 1-frame transient just after closing the map.
-    if (!mapProj_.valid || mapProj_.mapOpen)
-        return;
-    if (m.x < mapProj_.bMin.x || m.x > mapProj_.bMin.x + mapProj_.bSize.x ||
-        m.y < mapProj_.bMin.y || m.y > mapProj_.bMin.y + mapProj_.bSize.y)
-        return; // click outside the compass
-    const bool alt = (GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
-    float px, py;
-    if (travel.HasPersonalAt(px, py)) // click (near) the pin -> clear it (~22px screen), like GW2's marker
-    {
-        const ImVec2 pin = ContinentToMapScreen(px, py);
-        const float dx = m.x - pin.x, dy = m.y - pin.y;
-        if (std::sqrt(dx * dx + dy * dy) <= 21.f)
+        const ImVec2 pin = ContinentToMapScreen(cx, cy);
+        if (Length({mouse.x - pin.x, mouse.y - pin.y}) <= (view.mapOpen ? 20.f : 21.f))
         {
             travel.Clear();
             return;
         }
     }
-    // Placing is Alt-only (a plain compass click is normal minimap interaction).
-    if (alt)
+    if (GetAsyncKeyState(VK_MENU) & 0x8000)
     {
-        float cx, cy;
-        MapScreenToContinent(m, cx, cy);
+        MapScreenToContinent(mouse, cx, cy);
         travel.SetPersonalTarget(cx, cy);
-        st.travelOffer = WaypointTravelOffer{};
-        st.targetSwitch = TargetSwitchPrompt{};
+        st.travelOffer = {};
+        st.targetSwitch = {};
     }
 }

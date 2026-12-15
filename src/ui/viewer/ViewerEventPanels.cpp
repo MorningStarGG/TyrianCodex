@@ -4,16 +4,16 @@
 #include "ui/tabs/ChecklistTab.h"
 #include "guide/EventList.h"
 #include "ui/Gw2Ui.h"
-#include "ui/viewer/ViewerLayout.h"        // ViewerScale (uniform layout-px zoom)
-#include "ui/viewer/ViewerComponents.h"   // WithAlpha
-#include "app/EventFavorites.h"            // per-event favorite + reminder flags (account-wide)
-#include "render/glyphs/Glyphs.h"          // Render::DrawGlyph (the row's favorite star + reminder bell)
+#include "ui/viewer/ViewerLayout.h"     // ViewerScale (uniform layout-px zoom)
+#include "ui/viewer/ViewerComponents.h" // WithAlpha
+#include "app/EventFavorites.h"         // per-event favorite + reminder flags (account-wide)
+#include "render/glyphs/Glyphs.h"       // Render::DrawGlyph (the row's favorite star + reminder bell)
 #include "model/EventAreas.h"
 #include "model/EventTimers.h"
-#include "util/Coords.h"                   // ContinentToWorldXZ (player-relative area distance)
-#include "ui/GuideViewer.h"                // SetClipboard, ViewerAlert (click-to-guide fallbacks)
-#include "ui/wiki/WikiReader.h"            // Wiki::RequestOpen ("Open in Wiki" from the event menu)
-#include "Shared.h"                        // MumbleLink, CurrentMapId (live player position / current map)
+#include "util/Coords.h"        // ContinentToWorldXZ (player-relative area distance)
+#include "ui/GuideViewer.h"     // SetClipboard, ViewerAlert (click-to-guide fallbacks)
+#include "ui/wiki/WikiReader.h" // Wiki::RequestOpen ("Open in Wiki" from the event menu)
+#include "Shared.h"             // MumbleLink, CurrentMapId (live player position / current map)
 #include <imgui.h>
 #include <algorithm>
 #include <chrono>
@@ -34,16 +34,16 @@
 
 struct UpcomingEvent
 {
-    const EventTimer* Event = nullptr;
-    int              UntilMinutes = 0;
-    int              UntilSeconds = 0;   // exact; the sub-minute countdown reads this
-    bool             Active = false;
-    int              EndsInMinutes = -1;
+    const EventTimer *Event = nullptr;
+    int UntilMinutes = 0;
+    int UntilSeconds = 0; // exact; the sub-minute countdown reads this
+    bool Active = false;
+    int EndsInMinutes = -1;
 };
 
 // Countdown for one event, from the shared seconds-resolution schedule (EventSchedule::Next). Minutes are
 // ROUNDED UP so a row never reads "0m" while there is still time on the clock.
-static UpcomingEvent NextOccurrence(const EventTimer& ev, int nowSec)
+static UpcomingEvent NextOccurrence(const EventTimer &ev, int nowSec)
 {
     const EventSchedule::Occurrence o = EventSchedule::Next(ev, nowSec);
     UpcomingEvent out;
@@ -55,16 +55,18 @@ static UpcomingEvent NextOccurrence(const EventTimer& ev, int nowSec)
     return out;
 }
 
-static std::string FormatTimerCountdown(const UpcomingEvent& up)
+static std::string FormatTimerCountdown(const UpcomingEvent &up)
 {
     char buf[32];
     if (up.Active)
     {
-        if (up.EndsInMinutes > 0) std::snprintf(buf, sizeof(buf), "now %dm", up.EndsInMinutes);
-        else                      std::snprintf(buf, sizeof(buf), "now");
+        if (up.EndsInMinutes > 0)
+            std::snprintf(buf, sizeof(buf), "now %dm", up.EndsInMinutes);
+        else
+            std::snprintf(buf, sizeof(buf), "now");
         return buf;
     }
-    if (up.UntilSeconds < 60)   // the last minute ticks in seconds instead of sitting on "1m"
+    if (up.UntilSeconds < 60) // the last minute ticks in seconds instead of sitting on "1m"
     {
         std::snprintf(buf, sizeof(buf), "%ds", std::max(0, up.UntilSeconds));
         return buf;
@@ -77,36 +79,39 @@ static std::string FormatTimerCountdown(const UpcomingEvent& up)
     return buf;
 }
 
-static std::string EventLevelText(int minLevel, int maxLevel, const std::string& label)
+static std::string EventLevelText(int minLevel, int maxLevel, const std::string &label)
 {
     // "Lv" is glued to the number with a NON-breaking space (U+00A0, UTF-8 C2 A0) so the level stays whole when
     // a narrow meta line wraps -- the wrap can still break at the normal spaces in the "zone  -  Lv x-y" join.
-    if (!label.empty()) return "Lv\xC2\xA0" + label;
+    if (!label.empty())
+        return "Lv\xC2\xA0" + label;
     if (minLevel > 0 && maxLevel > 0 && minLevel != maxLevel)
     {
-        char buf[32]; std::snprintf(buf, sizeof(buf), "Lv\xC2\xA0%d-%d", minLevel, maxLevel);
+        char buf[32];
+        std::snprintf(buf, sizeof(buf), "Lv\xC2\xA0%d-%d", minLevel, maxLevel);
         return buf;
     }
     if (minLevel > 0)
     {
-        char buf[24]; std::snprintf(buf, sizeof(buf), "Lv\xC2\xA0%d", minLevel);
+        char buf[24];
+        std::snprintf(buf, sizeof(buf), "Lv\xC2\xA0%d", minLevel);
         return buf;
     }
     return "";
 }
 
-static std::string EventDisplayName(const EventTimer& ev, const std::string& /*currentZoneName*/)
+static std::string EventDisplayName(const EventTimer &ev, const std::string & /*currentZoneName*/)
 {
-    return ev.Name;   // the builder now emits the canonical event name (wiki title) directly
+    return ev.Name; // the builder now emits the canonical event name (wiki title) directly
 }
 
-static bool EventIsMapSlotTimer(const EventTimer& ev, const std::string& currentZoneName)
+static bool EventIsMapSlotTimer(const EventTimer &ev, const std::string &currentZoneName)
 {
     return ev.Name == currentZoneName && !ev.WikiTitle.empty() &&
            (ev.WikiClassification == "timer_page" || ev.WikiClassification == "public_instance_or_timer");
 }
 
-static std::string EventTooltipText(const EventTimer& ev, const std::string& currentZoneName)
+static std::string EventTooltipText(const EventTimer &ev, const std::string &currentZoneName)
 {
     if (EventIsMapSlotTimer(ev, currentZoneName))
     {
@@ -118,20 +123,23 @@ static std::string EventTooltipText(const EventTimer& ev, const std::string& cur
     return ev.Description;
 }
 
-static std::string EventScheduleSummary(const EventTimer& ev)
+static std::string EventScheduleSummary(const EventTimer &ev)
 {
-    if (ev.ScheduleMinutes.empty()) return "";
+    if (ev.ScheduleMinutes.empty())
+        return "";
     std::string out = "Schedule: ";
     const int limit = std::min((int)ev.ScheduleMinutes.size(), 8);
     for (int i = 0; i < limit; ++i)
     {
-        if (i) out += ", ";
+        if (i)
+            out += ", ";
         char buf[8];
         const int minute = ((ev.ScheduleMinutes[i] % 1440) + 1440) % 1440;
         std::snprintf(buf, sizeof(buf), "%02d:%02d", minute / 60, minute % 60);
         out += buf;
     }
-    if ((int)ev.ScheduleMinutes.size() > limit) out += ", ...";
+    if ((int)ev.ScheduleMinutes.size() > limit)
+        out += ", ...";
     return out;
 }
 
@@ -140,22 +148,27 @@ static std::string EventScheduleSummary(const EventTimer& ev)
 // recommended-zone "Travel here"), else copy the waypoint chat code as a last resort. Shared by both rows.
 // Detail-card info for a clicked event = what its hover tooltip shows (minus the title): the wiki/slot blurb +
 // schedule for a timed event; the description (or the static-area note) for an area.
-static std::string EventTimerInfo(const EventTimer& ev, const std::string& zoneName)
+static std::string EventTimerInfo(const EventTimer &ev, const std::string &zoneName)
 {
     std::string s = EventTooltipText(ev, zoneName);
     const std::string sched = EventScheduleSummary(ev);
-    if (!sched.empty()) { if (!s.empty()) s += "\n"; s += sched; }
+    if (!sched.empty())
+    {
+        if (!s.empty())
+            s += "\n";
+        s += sched;
+    }
     return s;
 }
 
-static std::string EventAreaInfo(const EventArea& a)
+static std::string EventAreaInfo(const EventArea &a)
 {
     return a.Description.empty() ? std::string("Static event area - active state isn't available from the public API.")
                                  : a.Description;
 }
 
-static void GuideToEvent(App& app, const std::string& name, const std::string& info, bool hasCoord,
-                         float cx, float cy, const std::vector<uint32_t>& mapIds, const std::string& waypoint)
+static void GuideToEvent(App &app, const std::string &name, const std::string &info, bool hasCoord,
+                         float cx, float cy, const std::vector<uint32_t> &mapIds, const std::string &waypoint)
 {
     (void)info;
     // TravelToLocation sets the personal target (the arrow retargets) AND raises the Travel / Show target /
@@ -167,8 +180,16 @@ static void GuideToEvent(App& app, const std::string& name, const std::string& i
     }
     const uint32_t cur = CurrentMapId();
     for (uint32_t m : mapIds)
-        if (m != cur && app.zones.count(m)) { app.travel.StartTravel(m); return; }   // no point -> route into the zone
-    if (!waypoint.empty()) { SetClipboard(waypoint); ViewerAlert("Copied waypoint - paste/click to teleport."); }
+        if (m != cur && app.zones.count(m))
+        {
+            app.travel.StartTravel(m);
+            return;
+        } // no point -> route into the zone
+    if (!waypoint.empty())
+    {
+        SetClipboard(waypoint);
+        ViewerAlert("Copied waypoint - paste/click to teleport.");
+    }
 }
 
 // ONE shared event-row renderer for BOTH the timed-event rows and the nearby-area rows (they used to be
@@ -179,31 +200,37 @@ static void GuideToEvent(App& app, const std::string& name, const std::string& i
 // returned click / hover themselves (each has its own travel action + tooltip).
 struct EventRow
 {
-    ImU32       accent = 0;
-    float       iconSize = 28.f;
+    ImU32 accent = 0;
+    float iconSize = 28.f;
     std::string name;
-    float       titleFs = 14.f;
-    bool        nameBold = true;
+    float titleFs = 14.f;
+    bool nameBold = true;
     std::string meta;
-    float       metaFs = 14.f;
-    std::string pill;            // empty -> no pill (event chains have no countdown)
-    float       pillFs = 14.f;
-    bool        active = false;  // timed-event "now" highlight (row tint + pill fill)
-    const char* id = "##eventrow";
-    int         row = 0;
+    float metaFs = 14.f;
+    std::string pill; // empty -> no pill (event chains have no countdown)
+    float pillFs = 14.f;
+    bool active = false; // timed-event "now" highlight (row tint + pill fill)
+    const char *id = "##eventrow";
+    int row = 0;
     // Favorite / reminder controls. Set favKey (the EventTimer::Key) to draw them; canNotify false renders the
     // bell disabled, for entries with no schedule to count down to (event chains).
-    const char* favKey = nullptr;
-    bool        canNotify = true;
+    const char *favKey = nullptr;
+    bool canNotify = true;
 };
-struct EventRowHit { bool clicked = false; bool hovered = false; bool favClicked = false; bool notifyClicked = false; };
+struct EventRowHit
+{
+    bool clicked = false;
+    bool hovered = false;
+    bool favClicked = false;
+    bool notifyClicked = false;
+};
 
-static EventRowHit DrawSharedEventRow(const EventRow& e)
+static EventRowHit DrawSharedEventRow(const EventRow &e)
 {
     const float availW = Gw2Ui::ContentWidth();
     const float pillW = e.pill.empty() ? 0.f : std::max(54.f, Gw2Ui::MeasureWidth(e.pill.c_str(), e.pillFs) + 18.f);
     const float ctrlSz = 18.f;
-    const float ctrlW = e.favKey ? (ctrlSz * 2.f + 10.f) : 0.f;   // star + bell, left of the countdown pill
+    const float ctrlW = e.favKey ? (ctrlSz * 2.f + 10.f) : 0.f; // star + bell, left of the countdown pill
     const float textXOff = 9.f + e.iconSize + 10.f;
     const float textW = std::max(46.f, availW - textXOff - ctrlW - (pillW > 0.f ? pillW + 10.f : 10.f));
     const float lineH = std::max(e.titleFs + 3.f, Gw2Ui::MeasureWrappedHeight("Ag", e.titleFs, textW));
@@ -222,12 +249,14 @@ static EventRowHit DrawSharedEventRow(const EventRow& e)
     EventRowHit hit;
     hit.clicked = row.clicked;
     hit.hovered = row.hovered;
-    if (hit.hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    if (hit.hovered)
+        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
 
-    ImDrawList* dl = ImGui::GetWindowDrawList();
+    ImDrawList *dl = ImGui::GetWindowDrawList();
     // Active events get a LEFT-EDGE accent bar (+ the filled "now" pill below) rather than a persistent full-row
     // highlight, so the hover highlight stays clearly visible even when many rows are active (the global board).
-    if (e.active) dl->AddRectFilled(ImVec2(p.x, p.y + 3.f), ImVec2(p.x + 3.5f, p.y + rowH - 3.f), WithAlpha(e.accent, 235), 1.5f);
+    if (e.active)
+        dl->AddRectFilled(ImVec2(p.x, p.y + 3.f), ImVec2(p.x + 3.5f, p.y + rowH - 3.f), WithAlpha(e.accent, 235), 1.5f);
     Render::DrawGlyph(dl, ImVec2(p.x + 9.f + e.iconSize * 0.5f, p.y + rowH * 0.5f), e.iconSize,
                       Render::Glyph::Event, e.accent, {false, false, false});
 
@@ -270,13 +299,14 @@ static EventRowHit DrawSharedEventRow(const EventRow& e)
         Render::DrawGlyph(dl, ImVec2(rightX - ctrlSz * 0.5f, cy), ctrlSz,
                           Render::Glyph::Bell,
                           !e.canNotify ? IM_COL32(120, 112, 96, 135)
-                                       : bellHov ? Gw2Ui::kGold
-                                                 : notifyOn ? IM_COL32(224, 184, 86, 245) : Gw2Ui::kTextDim,
+                          : bellHov    ? Gw2Ui::kGold
+                          : notifyOn   ? IM_COL32(224, 184, 86, 245)
+                                       : Gw2Ui::kTextDim,
                           bellStyle);
         if (bellHov)
             Gw2Ui::Tooltip(!e.canNotify ? "This one has no schedule to remind you about"
-                                        : notifyOn ? "Stop reminding me before this starts"
-                                                   : "Remind me before this starts");
+                           : notifyOn   ? "Stop reminding me before this starts"
+                                        : "Remind me before this starts");
         hit.notifyClicked = bellHit && e.canNotify;
         rightX -= ctrlSz + 4.f;
 
@@ -288,13 +318,16 @@ static EventRowHit DrawSharedEventRow(const EventRow& e)
         starStyle.filled = favOn;
         starStyle.shadow = false;
         Render::DrawGlyph(dl, ImVec2(rightX - ctrlSz * 0.5f, cy), ctrlSz, Render::Glyph::Star,
-                          starHov ? Gw2Ui::kGold : favOn ? IM_COL32(224, 184, 86, 245) : Gw2Ui::kTextDim,
+                          starHov ? Gw2Ui::kGold : favOn ? IM_COL32(224, 184, 86, 245)
+                                                         : Gw2Ui::kTextDim,
                           starStyle);
-        if (starHov) Gw2Ui::Tooltip(favOn ? "Remove favorite" : "Add favorite");
+        if (starHov)
+            Gw2Ui::Tooltip(favOn ? "Remove favorite" : "Add favorite");
         hit.favClicked = starHit;
 
-        if (hit.favClicked || hit.notifyClicked) hit.clicked = false;   // a control click is not a row click
-        ImGui::SetCursorScreenPos(afterRow);                            // hand the next row a clean cursor
+        if (hit.favClicked || hit.notifyClicked)
+            hit.clicked = false;             // a control click is not a row click
+        ImGui::SetCursorScreenPos(afterRow); // hand the next row a clean cursor
     }
     return hit;
 }
@@ -302,84 +335,121 @@ static EventRowHit DrawSharedEventRow(const EventRow& e)
 // Right-click context menu for an event (a timeline bar or a list row): copy the waypoint chat link, copy the
 // name, or open it in the in-overlay Wiki -- mirrors the item copy menu. `popupId` MUST be unique per event
 // (callers pass one built from the stable event pointer) so the right event's menu opens.
-static void EventMenu(const char* popupId, bool openNow, const std::string& name, const std::string& waypoint, const std::string& wikiTitle)
+static void EventMenu(const char *popupId, bool openNow, const std::string &name, const std::string &waypoint, const std::string &wikiTitle)
 {
-    if (name.empty() && waypoint.empty()) return;
+    if (name.empty() && waypoint.empty())
+        return;
     std::vector<Gw2Ui::MenuNode> nodes;
-    if (!waypoint.empty()) nodes.push_back({ "Copy chat link", 1 });
-    if (!name.empty())     nodes.push_back({ "Copy name", 2 });
-    if (!name.empty())     nodes.push_back({ "Open in Wiki", 3 });
+    if (!waypoint.empty())
+        nodes.push_back({"Copy chat link", 1});
+    if (!name.empty())
+        nodes.push_back({"Copy name", 2});
+    if (!name.empty())
+        nodes.push_back({"Open in Wiki", 3});
     const int a = Gw2Ui::ContextMenuTree(popupId, nodes, openNow);
-    if      (a == 1) { SetClipboard(waypoint); ViewerAlert("Copied event waypoint link -- paste it in chat."); }
-    else if (a == 2) { SetClipboard(name);     ViewerAlert("Copied event name."); }
-    else if (a == 3) { Wiki::RequestOpen(wikiTitle.empty() ? name : wikiTitle); }
+    if (a == 1)
+    {
+        SetClipboard(waypoint);
+        ViewerAlert("Copied event waypoint link -- paste it in chat.");
+    }
+    else if (a == 2)
+    {
+        SetClipboard(name);
+        ViewerAlert("Copied event name.");
+    }
+    else if (a == 3)
+    {
+        Wiki::RequestOpen(wikiTitle.empty() ? name : wikiTitle);
+    }
 }
 
-static void DrawEventTimerRow(App& app, const UpcomingEvent& up, float fs, int row, const std::string& currentZoneName)
+static void DrawEventTimerRow(App &app, const UpcomingEvent &up, float fs, int row, const std::string &currentZoneName)
 {
-    const EventTimer& ev = *up.Event;
+    const EventTimer &ev = *up.Event;
     const std::string category = ev.SuggestedCategory.empty() ? ev.Category : ev.SuggestedCategory;
     const std::string displayName = EventDisplayName(ev, currentZoneName);
     const std::string level = EventLevelText(ev.LevelMin, ev.LevelMax, ev.LevelLabel);
     const float vs = ViewerScale(app);
 
     EventRow e;
-    e.accent   = EventUi::CategoryColor(category);
+    e.accent = EventUi::CategoryColor(category);
     e.iconSize = 28.f * vs;
-    e.name     = displayName;               e.titleFs = std::max(12.f, fs - 2.f); e.nameBold = true;
-    e.meta     = (ev.Subtitle.empty() ? std::string() : ev.Subtitle + "  -  ") +
-                 (EventIsMapSlotTimer(ev, currentZoneName) ? currentZoneName : EventUi::CategoryLabel(category)) +
-                 (level.empty() ? std::string() : "  -  " + level);
-    e.metaFs   = std::max(12.f, fs - 6.f);
-    e.pill     = FormatTimerCountdown(up);   e.pillFs = std::max(12.f, fs - 4.f); e.active = up.Active;
-    e.id = "##eventtimer"; e.row = row;
+    e.name = displayName;
+    e.titleFs = std::max(12.f, fs - 2.f);
+    e.nameBold = true;
+    e.meta = (ev.Subtitle.empty() ? std::string() : ev.Subtitle + "  -  ") +
+             (EventIsMapSlotTimer(ev, currentZoneName) ? currentZoneName : EventUi::CategoryLabel(category)) +
+             (level.empty() ? std::string() : "  -  " + level);
+    e.metaFs = std::max(12.f, fs - 6.f);
+    e.pill = FormatTimerCountdown(up);
+    e.pillFs = std::max(12.f, fs - 4.f);
+    e.active = up.Active;
+    e.id = "##eventtimer";
+    e.row = row;
     e.favKey = ev.Key.empty() ? nullptr : ev.Key.c_str();
     e.canNotify = !ev.ScheduleMinutes.empty();
     const EventRowHit hit = DrawSharedEventRow(e);
-    if (hit.favClicked) EventFavorites::ToggleFavorite(ev.Key);
-    if (hit.notifyClicked) EventFavorites::ToggleNotify(ev.Key);
+    if (hit.favClicked)
+        EventFavorites::ToggleFavorite(ev.Key);
+    if (hit.notifyClicked)
+        EventFavorites::ToggleNotify(ev.Key);
 
-    char mid[48]; std::snprintf(mid, sizeof(mid), "##evmenu_%p", (const void*)&ev);
+    char mid[48];
+    std::snprintf(mid, sizeof(mid), "##evmenu_%p", (const void *)&ev);
     EventMenu(mid, hit.hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right), displayName, ev.Waypoint, ev.WikiTitle);
-    if (hit.clicked) GuideToEvent(app, displayName, EventTimerInfo(ev, currentZoneName), ev.HasCoord, ev.ContinentX, ev.ContinentY, ev.MapIds, ev.Waypoint);
+    if (hit.clicked)
+        GuideToEvent(app, displayName, EventTimerInfo(ev, currentZoneName), ev.HasCoord, ev.ContinentX, ev.ContinentY, ev.MapIds, ev.Waypoint);
     if (hit.hovered)
     {
         Gw2Ui::TooltipBegin();
         Gw2Ui::TooltipTitle(ev.Name.c_str());
-        if (!ev.Subtitle.empty()) Gw2Ui::TooltipMuted(ev.Subtitle.c_str());
+        if (!ev.Subtitle.empty())
+            Gw2Ui::TooltipMuted(ev.Subtitle.c_str());
         const std::string tooltip = EventTooltipText(ev, currentZoneName);
-        if (!tooltip.empty()) Gw2Ui::TooltipText(tooltip.c_str());
+        if (!tooltip.empty())
+            Gw2Ui::TooltipText(tooltip.c_str());
         const std::string schedule = EventScheduleSummary(ev);
-        if (!schedule.empty()) Gw2Ui::TooltipMuted(schedule.c_str());
-        if (!ev.Waypoint.empty()) { const std::string wp = "Waypoint: " + ev.Waypoint; Gw2Ui::TooltipMuted(wp.c_str()); }
+        if (!schedule.empty())
+            Gw2Ui::TooltipMuted(schedule.c_str());
+        if (!ev.Waypoint.empty())
+        {
+            const std::string wp = "Waypoint: " + ev.Waypoint;
+            Gw2Ui::TooltipMuted(wp.c_str());
+        }
         Gw2Ui::TooltipMuted("Click: travel   -   Right-click: menu");
         Gw2Ui::TooltipEnd();
     }
 }
 
-static void DrawEventChainRow(App& app, const EventChain& chain, float fs, int row)
+static void DrawEventChainRow(App &app, const EventChain &chain, float fs, int row)
 {
     const std::string category = chain.SuggestedCategory.empty() ? chain.Category : chain.SuggestedCategory;
     const std::string level = EventLevelText(chain.LevelMin, chain.LevelMax, chain.LevelLabel);
     const float vs = ViewerScale(app);
 
     EventRow e;
-    e.accent   = EventUi::CategoryColor(category);
+    e.accent = EventUi::CategoryColor(category);
     e.iconSize = 24.f * vs;
-    e.name     = chain.Name;   e.titleFs = std::max(12.f, fs - 3.f); e.nameBold = false;
-    e.meta     = EventUi::CategoryLabel(category) + (level.empty() ? std::string() : "  -  " + level);
-    e.metaFs   = std::max(10.f, fs - 8.f);
-    e.pill     = "";           // event chains have no countdown
-    e.id = "##eventchain"; e.row = row;
+    e.name = chain.Name;
+    e.titleFs = std::max(12.f, fs - 3.f);
+    e.nameBold = false;
+    e.meta = EventUi::CategoryLabel(category) + (level.empty() ? std::string() : "  -  " + level);
+    e.metaFs = std::max(10.f, fs - 8.f);
+    e.pill = ""; // event chains have no countdown
+    e.id = "##eventchain";
+    e.row = row;
     const EventRowHit hit = DrawSharedEventRow(e);
 
-    char mid[48]; std::snprintf(mid, sizeof(mid), "##evmenu_%p", (const void*)&chain);
+    char mid[48];
+    std::snprintf(mid, sizeof(mid), "##evmenu_%p", (const void *)&chain);
     EventMenu(mid, hit.hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right), chain.Name, chain.Waypoint, std::string());
-    if (hit.clicked) GuideToEvent(app, chain.Name, chain.Description, chain.HasCoord, chain.ContinentX, chain.ContinentY, chain.MapIds, chain.Waypoint);
+    if (hit.clicked)
+        GuideToEvent(app, chain.Name, chain.Description, chain.HasCoord, chain.ContinentX, chain.ContinentY, chain.MapIds, chain.Waypoint);
     if (hit.hovered)
     {
         Gw2Ui::TooltipBegin();
-        if (!chain.Description.empty()) Gw2Ui::TooltipText(chain.Description.c_str());
+        if (!chain.Description.empty())
+            Gw2Ui::TooltipText(chain.Description.c_str());
         Gw2Ui::TooltipMuted("Click: travel   -   Right-click: menu");
         Gw2Ui::TooltipEnd();
     }
@@ -399,54 +469,63 @@ namespace
     {
         kTimerCatAll = 0,
         kTimerCatFavorites,
-        kTimerCatBosses,        // TimerCatGroup 1
-        kTimerCatMetas,         // ... 2
-        kTimerCatFestival,      // ... 3
-        kTimerCatOther,         // ... 4
+        kTimerCatBosses,   // TimerCatGroup 1
+        kTimerCatMetas,    // ... 2
+        kTimerCatFestival, // ... 3
+        kTimerCatOther,    // ... 4
         kTimerCatCycles
     };
 
-    int  g_tView   = 0;     // 0 = List, 1 = Timeline
-    int  g_tCat    = kTimerCatAll;
-    int  g_tWindow = 12;     // timeline horizon, hours (2 / 4 / 6 / 8 / 12); fills the panel width
+    int g_tView = 0; // 0 = List, 1 = Timeline
+    int g_tCat = kTimerCatAll;
+    int g_tWindow = 12; // timeline horizon, hours (2 / 4 / 6 / 8 / 12); fills the panel width
     char g_tSearch[96] = "";
 
-    int TimerCatGroup(const std::string& cat)    // raw category -> 1 Boss / 2 Meta / 3 Festival / 4 Other
+    int TimerCatGroup(const std::string &cat) // raw category -> 1 Boss / 2 Meta / 3 Festival / 4 Other
     {
-        if (cat == "world_boss" || cat == "hard_world_boss" || cat == "group_event") return 1;
-        if (cat == "meta" || cat == "map_meta" || cat == "meta_event" || cat == "map_wide") return 2;
-        if (cat == "festival" || cat == "seasonal") return 3;
+        if (cat == "world_boss" || cat == "hard_world_boss" || cat == "group_event")
+            return 1;
+        if (cat == "meta" || cat == "map_meta" || cat == "meta_event" || cat == "map_wide")
+            return 2;
+        if (cat == "festival" || cat == "seasonal")
+            return 3;
         return 4;
     }
     // Case-insensitive substring match of the search box against any of the given fields. Empty search matches
     // everything. Shared by the timed-event rows AND the Cycles scope so the search box works in every scope.
-    bool TimerSearchMatch(const std::string& a, const std::string& b = std::string(), const std::string& c = std::string())
+    bool TimerSearchMatch(const std::string &a, const std::string &b = std::string(), const std::string &c = std::string())
     {
-        if (!g_tSearch[0]) return true;
+        if (!g_tSearch[0])
+            return true;
         std::string q = g_tSearch;
-        for (char& ch : q) ch = (char)std::tolower((unsigned char)ch);
-        auto has = [&](const std::string& s) {
-            if (s.empty()) return false;
+        for (char &ch : q)
+            ch = (char)std::tolower((unsigned char)ch);
+        auto has = [&](const std::string &s)
+        {
+            if (s.empty())
+                return false;
             std::string n = s;
-            for (char& ch : n) ch = (char)std::tolower((unsigned char)ch);
+            for (char &ch : n)
+                ch = (char)std::tolower((unsigned char)ch);
             return n.find(q) != std::string::npos;
         };
         return has(a) || has(b) || has(c);
     }
-    bool TimerMatches(const EventTimer& ev)
+    bool TimerMatches(const EventTimer &ev)
     {
         const std::string cat = ev.SuggestedCategory.empty() ? ev.Category : ev.SuggestedCategory;
         // All and Favorites do not filter by category (Favorites narrows by the star, handled by the caller).
-        if (g_tCat >= kTimerCatBosses && TimerCatGroup(cat) != (g_tCat - kTimerCatBosses + 1)) return false;
-        return TimerSearchMatch(ev.Name, ev.Subtitle, ev.WikiTitle);   // match name / subtitle / wiki title
+        if (g_tCat >= kTimerCatBosses && TimerCatGroup(cat) != (g_tCat - kTimerCatBosses + 1))
+            return false;
+        return TimerSearchMatch(ev.Name, ev.Subtitle, ev.WikiTitle); // match name / subtitle / wiki title
     }
 
-    void DrawTimersList(App& app, const std::vector<UpcomingEvent>& up)
+    void DrawTimersList(App &app, const std::vector<UpcomingEvent> &up)
     {
-        ImGui::BeginChild("##timerlist", ImVec2(0.f, 0.f), false);
+        Gw2Ui::BeginChild("##timerlist", ImVec2(0.f, 0.f), false);
         const float fs = 22.f;
         int row = 0;
-        for (const UpcomingEvent& u : up)
+        for (const UpcomingEvent &u : up)
         {
             ImGui::PushID(u.Event->Key.c_str());
             DrawEventTimerRow(app, u, fs, row++, app.state.zone.Loaded ? app.state.zone.Name : std::string());
@@ -455,52 +534,55 @@ namespace
         ImGui::EndChild();
     }
 
-    void DrawTimersTimeline(App& app, const std::vector<UpcomingEvent>& up, int now)
+    void DrawTimersTimeline(App &app, const std::vector<UpcomingEvent> &up, int now)
     {
-        const float gutter   = 172.f;                  // event-name column
-        const float rowH     = 28.f;
-        const float headH    = 22.f;
-        const int   pastMin  = 30;                      // show the last 30 min so the NOW line is INSET (not at the edge)
-        const int   windowMin = g_tWindow * 60;         // forward horizon
-        const int   totalMin = pastMin + windowMin;
+        const float gutter = 172.f; // event-name column
+        const float rowH = 28.f;
+        const float headH = 22.f;
+        const int pastMin = 30;               // show the last 30 min so the NOW line is INSET (not at the edge)
+        const int windowMin = g_tWindow * 60; // forward horizon
+        const int totalMin = pastMin + windowMin;
         const std::string zone = app.state.zone.Loaded ? app.state.zone.Name : std::string();
 
-        ImGui::BeginChild("##timeline", ImVec2(0.f, 0.f), false, ImGuiWindowFlags_HorizontalScrollbar);
+        Gw2Ui::BeginChild("##timeline", ImVec2(0.f, 0.f), false, ImGuiWindowFlags_HorizontalScrollbar);
         // FIXED scale (bars keep a readable size); the canvas is as wide as the window needs and SCROLLS horizontally
         // when it exceeds the panel -- it does not compress to fit. 12h (default) fills a typical panel then scrolls.
-        const float pxPerMin = 116.f / 60.f;            // ~116 px / hour, constant across window sizes
-        const float timeW    = (float)totalMin * pxPerMin;
+        const float pxPerMin = 116.f / 60.f; // ~116 px / hour, constant across window sizes
+        const float timeW = (float)totalMin * pxPerMin;
 
         const ImVec2 origin = ImGui::GetCursorScreenPos();
-        ImGui::Dummy(ImVec2(gutter + timeW, headH + rowH * (float)up.size() + 8.f));   // reserve the scroll canvas
+        ImGui::Dummy(ImVec2(gutter + timeW, headH + rowH * (float)up.size() + 8.f)); // reserve the scroll canvas
 
-        ImDrawList* dl = ImGui::GetWindowDrawList();
-        const float x0     = origin.x + gutter;         // left edge = now - pastMin
+        ImDrawList *dl = ImGui::GetWindowDrawList();
+        const float x0 = origin.x + gutter; // left edge = now - pastMin
         const float bottom = origin.y + headH + rowH * (float)up.size();
-        auto xAt = [&](int offMin) { return x0 + (float)(offMin + pastMin) * pxPerMin; };
+        auto xAt = [&](int offMin)
+        { return x0 + (float)(offMin + pastMin) * pxPerMin; };
         const float nowX = xAt(0);
 
-        dl->AddRectFilled(ImVec2(x0, origin.y + headH), ImVec2(nowX, bottom), IM_COL32(0, 0, 0, 46));   // past shade
-        for (int h = 0; h <= g_tWindow; ++h)            // forward hour gridlines + labels ("now", "+1h", ...)
+        dl->AddRectFilled(ImVec2(x0, origin.y + headH), ImVec2(nowX, bottom), IM_COL32(0, 0, 0, 46)); // past shade
+        for (int h = 0; h <= g_tWindow; ++h)                                                          // forward hour gridlines + labels ("now", "+1h", ...)
         {
             const float gx = xAt(h * 60);
             dl->AddLine(ImVec2(gx, origin.y + headH), ImVec2(gx, bottom), IM_COL32(92, 84, 64, 80));
             char lbl[12];
-            if (h == 0) std::snprintf(lbl, sizeof(lbl), "now");
-            else        std::snprintf(lbl, sizeof(lbl), "+%dh", h);
+            if (h == 0)
+                std::snprintf(lbl, sizeof(lbl), "now");
+            else
+                std::snprintf(lbl, sizeof(lbl), "+%dh", h);
             Gw2Ui::LabelDL(dl, ImVec2(gx + 3.f, origin.y), ImVec2(gx + 48.f, origin.y + 18.f), lbl,
                            Gw2Ui::HAlign::Left, Gw2Ui::VAlign::Middle,
                            h == 0 ? IM_COL32(255, 216, 130, 255) : IM_COL32(180, 168, 140, 220), h == 0, nullptr, 14.f);
         }
-        dl->AddLine(ImVec2(nowX, origin.y + headH), ImVec2(nowX, bottom), IM_COL32(255, 210, 120, 245), 2.5f);   // NOW line (inset)
+        dl->AddLine(ImVec2(nowX, origin.y + headH), ImVec2(nowX, bottom), IM_COL32(255, 210, 120, 245), 2.5f); // NOW line (inset)
 
         float y = origin.y + headH;
-        for (const UpcomingEvent& u : up)
+        for (const UpcomingEvent &u : up)
         {
-            const EventTimer& ev = *u.Event;
+            const EventTimer &ev = *u.Event;
             const std::string cat = ev.SuggestedCategory.empty() ? ev.Category : ev.SuggestedCategory;
             const ImU32 col = EventUi::CategoryColor(cat);
-            if ((int)((y - origin.y) / rowH) % 2 == 0)   // faint zebra
+            if ((int)((y - origin.y) / rowH) % 2 == 0) // faint zebra
                 dl->AddRectFilled(ImVec2(origin.x, y), ImVec2(origin.x + gutter + timeW, y + rowH), IM_COL32(255, 255, 255, 8));
 
             dl->PushClipRect(ImVec2(origin.x + 4.f, y), ImVec2(origin.x + gutter - 6.f, y + rowH), true);
@@ -508,34 +590,40 @@ namespace
                            Gw2Ui::HAlign::Left, Gw2Ui::VAlign::Middle, IM_COL32(224, 216, 198, 245), false, nullptr, 16.f);
             dl->PopClipRect();
 
-            bool rclick = false;   // any of this event's bars right-clicked -> open its context menu (after the bar loop)
+            bool rclick = false; // any of this event's bars right-clicked -> open its context menu (after the bar loop)
             const int dur = ev.DurationMinutes > 0 ? ev.DurationMinutes : 10;
             for (int start : ev.ScheduleMinutes)
             {
                 const int s = ((start % 1440) + 1440) % 1440;
                 const int until = (s - now + 1440) % 1440;
-                const int offsets[2] = { until, until - 1440 };   // next start + the one that may still be running
+                const int offsets[2] = {until, until - 1440}; // next start + the one that may still be running
                 for (int off : offsets)
                 {
-                    if (off + dur <= -pastMin || off >= windowMin) continue;   // fully outside [-pastMin, +window]
-                    float bx0 = xAt(off), bx1 = xAt(off + dur);                 // active events show their elapsed tail
-                    bx0 = std::max(bx0, x0); bx1 = std::min(bx1, x0 + timeW);
-                    if (bx1 - bx0 < 2.f) bx1 = bx0 + 2.f;                   // keep brief events visible
+                    if (off + dur <= -pastMin || off >= windowMin)
+                        continue;                               // fully outside [-pastMin, +window]
+                    float bx0 = xAt(off), bx1 = xAt(off + dur); // active events show their elapsed tail
+                    bx0 = std::max(bx0, x0);
+                    bx1 = std::min(bx1, x0 + timeW);
+                    if (bx1 - bx0 < 2.f)
+                        bx1 = bx0 + 2.f; // keep brief events visible
                     const ImVec2 a(bx0, y + 3.f), b(bx1, y + rowH - 3.f);
                     const bool active = off <= 0;
                     dl->AddRectFilled(a, b, WithAlpha(col, active ? 210 : 150), 3.f);
                     dl->AddRect(a, b, WithAlpha(col, 235), 3.f);
-                    if (ImGui::IsMouseHoveringRect(a, b))
+                    if (ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(a, b))
                     {
                         Gw2Ui::TooltipBegin();
                         Gw2Ui::TooltipTitle(ev.Name.c_str());
                         char tb[48];
-                        if (active) std::snprintf(tb, sizeof(tb), "Active now");
-                        else        std::snprintf(tb, sizeof(tb), off < 60 ? "in %dm" : "in %dh %02dm", off < 60 ? off : off / 60, off % 60);
+                        if (active)
+                            std::snprintf(tb, sizeof(tb), "Active now");
+                        else
+                            std::snprintf(tb, sizeof(tb), off < 60 ? "in %dm" : "in %dh %02dm", off < 60 ? off : off / 60, off % 60);
                         Gw2Ui::TooltipMuted(tb);
                         if (!ev.Waypoint.empty())
                         {
-                            const std::string wp = "Waypoint: " + ev.Waypoint; Gw2Ui::TooltipMuted(wp.c_str());
+                            const std::string wp = "Waypoint: " + ev.Waypoint;
+                            Gw2Ui::TooltipMuted(wp.c_str());
                             Gw2Ui::TooltipMuted("Left-click: travel   -   Right-click: menu");
                         }
                         Gw2Ui::TooltipEnd();
@@ -546,7 +634,8 @@ namespace
                     }
                 }
             }
-            char mid[48]; std::snprintf(mid, sizeof(mid), "##evmenu_%p", (const void*)&ev);
+            char mid[48];
+            std::snprintf(mid, sizeof(mid), "##evmenu_%p", (const void *)&ev);
             EventMenu(mid, rclick, ev.Name, ev.Waypoint, ev.WikiTitle);
             y += rowH;
         }
@@ -555,78 +644,122 @@ namespace
 
     // Cycles scope: world clocks (day/night, resets) + PvP automated tournaments, grouped by their cycle group.
     // These are scheduled non-event timers -- no waypoint, no travel; just the next-occurrence countdown.
-    void DrawTimersCycles(App& app, int now)
+    void DrawTimersCycles(App &app, int now)
     {
         const float vs = ViewerScale(app);
-        struct CGroup { std::string name; std::vector<const CycleTimer*> items; ImU32 accent; };
+        struct CGroup
+        {
+            std::string name;
+            std::vector<const CycleTimer *> items;
+            ImU32 accent;
+        };
         std::vector<CGroup> groups;
-        auto addAll = [&](const std::vector<CycleTimer>& list, ImU32 accent) {
-            for (const CycleTimer& c : list)
+        auto addAll = [&](const std::vector<CycleTimer> &list, ImU32 accent)
+        {
+            for (const CycleTimer &c : list)
             {
-                if (!TimerSearchMatch(c.Name, c.CycleGroup)) continue;   // honor the search box in the Cycles scope too
-                CGroup* g = nullptr;
-                for (CGroup& gg : groups) if (gg.name == c.CycleGroup) { g = &gg; break; }
-                if (!g) { groups.push_back({ c.CycleGroup, {}, accent }); g = &groups.back(); }
+                if (!TimerSearchMatch(c.Name, c.CycleGroup))
+                    continue; // honor the search box in the Cycles scope too
+                CGroup *g = nullptr;
+                for (CGroup &gg : groups)
+                    if (gg.name == c.CycleGroup)
+                    {
+                        g = &gg;
+                        break;
+                    }
+                if (!g)
+                {
+                    groups.push_back({c.CycleGroup, {}, accent});
+                    g = &groups.back();
+                }
                 g->items.push_back(&c);
             }
         };
-        addAll(app.eventTimers.Cycles(), IM_COL32(122, 180, 224, 235));   // world clocks: blue
-        addAll(app.eventTimers.Pvp(),    IM_COL32(214, 150, 120, 235));   // PvP tournaments: warm
-        if (groups.empty()) { Gw2Ui::Label(g_tSearch[0] ? "No cycles match the search." : "No cycle timers loaded.", Gw2Ui::kTextDim, false, nullptr, 16.f); return; }
+        addAll(app.eventTimers.Cycles(), IM_COL32(122, 180, 224, 235)); // world clocks: blue
+        addAll(app.eventTimers.Pvp(), IM_COL32(214, 150, 120, 235));    // PvP tournaments: warm
+        if (groups.empty())
+        {
+            Gw2Ui::Label(g_tSearch[0] ? "No cycles match the search." : "No cycle timers loaded.", Gw2Ui::kTextDim, false, nullptr, 16.f);
+            return;
+        }
 
         int rowIdx = 0;
-        for (const CGroup& g : groups)
+        for (const CGroup &g : groups)
         {
-            if (g.items.size() > 1) Gw2Ui::SectionHeader(g.name.c_str());   // single-member groups (resets) need no header
-            for (const CycleTimer* c : g.items)
+            if (g.items.size() > 1)
+                Gw2Ui::SectionHeader(g.name.c_str()); // single-member groups (resets) need no header
+            for (const CycleTimer *c : g.items)
             {
-                int best = 1440; bool any = false;
+                int best = 1440;
+                bool any = false;
                 if (c->Recurrence == "weekly")
                 {
                     // weekly reset: count down to the next Monday at the scheduled time, UTC (GW2 weekly reset)
                     const std::time_t t = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
-                    std::tm gm{}; gmtime_s(&gm, &t);
+                    std::tm gm{};
+                    gmtime_s(&gm, &t);
                     const int nowMin = gm.tm_hour * 60 + gm.tm_min;
                     const int sched = c->ScheduleMinutes.empty() ? 450 : (((c->ScheduleMinutes[0] % 1440) + 1440) % 1440);
-                    const int daysToMon = ((1 - gm.tm_wday) + 7) % 7;   // tm_wday: Sun=0, Mon=1
+                    const int daysToMon = ((1 - gm.tm_wday) + 7) % 7; // tm_wday: Sun=0, Mon=1
                     best = daysToMon * 1440 + sched - nowMin;
-                    if (best <= 0) best += 7 * 1440;
+                    if (best <= 0)
+                        best += 7 * 1440;
                     any = true;
                 }
                 else
                 {
-                    for (int s : c->ScheduleMinutes) { best = std::min(best, ((s % 1440) - now + 1440) % 1440); any = true; }
+                    for (int s : c->ScheduleMinutes)
+                    {
+                        best = std::min(best, ((s % 1440) - now + 1440) % 1440);
+                        any = true;
+                    }
                 }
                 char pill[24];
-                if (!any)             std::snprintf(pill, sizeof(pill), "--");
-                else if (best == 0)   std::snprintf(pill, sizeof(pill), "now");
-                else if (best < 60)   std::snprintf(pill, sizeof(pill), "%dm", best);
-                else if (best < 1440) std::snprintf(pill, sizeof(pill), "%dh %02dm", best / 60, best % 60);
-                else                  std::snprintf(pill, sizeof(pill), "%dd %dh", best / 1440, (best % 1440) / 60);
+                if (!any)
+                    std::snprintf(pill, sizeof(pill), "--");
+                else if (best == 0)
+                    std::snprintf(pill, sizeof(pill), "now");
+                else if (best < 60)
+                    std::snprintf(pill, sizeof(pill), "%dm", best);
+                else if (best < 1440)
+                    std::snprintf(pill, sizeof(pill), "%dh %02dm", best / 60, best % 60);
+                else
+                    std::snprintf(pill, sizeof(pill), "%dd %dh", best / 1440, (best % 1440) / 60);
 
                 EventRow e;
-                e.accent = g.accent;  e.iconSize = 22.f * vs;
-                e.name = (c->Name.empty() ? g.name : c->Name);  e.titleFs = 20.f;  e.nameBold = true;
-                e.meta = "";  e.metaFs = 14.f;
-                e.pill = pill;  e.pillFs = 18.f;  e.active = (any && best == 0);
-                e.id = "##cyclerow";  e.row = rowIdx++;
+                e.accent = g.accent;
+                e.iconSize = 22.f * vs;
+                e.name = (c->Name.empty() ? g.name : c->Name);
+                e.titleFs = 20.f;
+                e.nameBold = true;
+                e.meta = "";
+                e.metaFs = 14.f;
+                e.pill = pill;
+                e.pillFs = 18.f;
+                e.active = (any && best == 0);
+                e.id = "##cyclerow";
+                e.row = rowIdx++;
                 const EventRowHit hit = DrawSharedEventRow(e);
                 if (hit.hovered)
                 {
                     Gw2Ui::TooltipBegin();
                     Gw2Ui::TooltipTitle((c->Name.empty() ? g.name : c->Name).c_str());
-                    if (c->Recurrence == "weekly")     Gw2Ui::TooltipMuted("Weekly -- Mondays 07:30 UTC");
-                    else if (c->Recurrence == "daily") Gw2Ui::TooltipMuted("Daily -- 00:00 UTC");
+                    if (c->Recurrence == "weekly")
+                        Gw2Ui::TooltipMuted("Weekly -- Mondays 07:30 UTC");
+                    else if (c->Recurrence == "daily")
+                        Gw2Ui::TooltipMuted("Daily -- 00:00 UTC");
                     else
                     {
                         std::string sched;
                         for (size_t i = 0; i < c->ScheduleMinutes.size() && i < 8; ++i)
                         {
-                            char hm[8]; const int m = ((c->ScheduleMinutes[i] % 1440) + 1440) % 1440;
+                            char hm[8];
+                            const int m = ((c->ScheduleMinutes[i] % 1440) + 1440) % 1440;
                             std::snprintf(hm, sizeof(hm), "%02d:%02d", m / 60, m % 60);
                             sched += (i ? ", " : "") + std::string(hm);
                         }
-                        if (!sched.empty()) Gw2Ui::TooltipMuted(("Schedule: " + sched).c_str());
+                        if (!sched.empty())
+                            Gw2Ui::TooltipMuted(("Schedule: " + sched).c_str());
                     }
                     Gw2Ui::TooltipEnd();
                 }
@@ -635,72 +768,84 @@ namespace
     }
 }
 
-void ViewerEvents::DrawTimersTab(App& app)
+void ViewerEvents::DrawTimersTab(App &app)
 {
-    if (!app.eventTimers.Loaded()) { Gw2Ui::Label("Loading event timers...", Gw2Ui::kTextSub, false, nullptr, 18.f); return; }
-    for (const auto& title : app.eventTimers.UnresolvedSchedules())
+    if (!app.eventTimers.Loaded())
+    {
+        Gw2Ui::Label("Loading event timers...", Gw2Ui::kTextSub, false, nullptr, 18.f);
+        return;
+    }
+    for (const auto &title : app.eventTimers.UnresolvedSchedules())
         ImGui::TextWrapped("Schedule awaiting verification: %s", title.c_str());
 
     // Row 1: the search box fills the left; the List/Timeline toggle (and, in Timeline view, the 5 timeline-range chips (2/4/6/8/12h))
     // ride the right of the SAME row. (The search box used to share the category-chip row, but the 6th "Cycles"
     // chip filled that row and pushed the SameLine'd search box off the right edge -> it vanished.)
     const float topGap = 8.f;
-    const float listTimeW = 104.f + 6.f + 122.f;                                 // List + gap + Timeline chips
-    const float winW = (g_tView == 1) ? (topGap + 5 * 44.f + 4 * 4.f) : 0.f;      // + the 5 timeline-range chips (2/4/6/8/12h) (Timeline view)
+    const float listTimeW = 104.f + 6.f + 122.f;                             // List + gap + Timeline chips
+    const float winW = (g_tView == 1) ? (topGap + 5 * 44.f + 4 * 4.f) : 0.f; // + the 5 timeline-range chips (2/4/6/8/12h) (Timeline view)
     const float rowStartX = ImGui::GetCursorPosX();
-    const float rowAvail  = ImGui::GetContentRegionAvail().x;
-    const float rightW    = listTimeW + winW;                                     // the right cluster, pinned to the row's right edge
-    const float searchW   = std::max(180.f, rowAvail - rightW - topGap);
+    const float rowAvail = ImGui::GetContentRegionAvail().x;
+    const float rightW = listTimeW + winW; // the right cluster, pinned to the row's right edge
+    const float searchW = std::max(180.f, rowAvail - rightW - topGap);
     Gw2Ui::SearchBox("##timersearch", g_tSearch, sizeof(g_tSearch), searchW, "Search events...");
     // Pin the cluster by EXPLICIT x, not SameLine: SearchBox advances the cursor by only (width - iconW) -- it
     // excludes its magnifier/X column -- so a plain SameLine slides List back under the search icon.
     ImGui::SameLine();
     ImGui::SetCursorPosX(rowStartX + rowAvail - rightW);
-    const Gw2Ui::ChipItem viewChips[2] = { { "List", nullptr, {}, 104.f }, { "Timeline", nullptr, {}, 122.f } };
+    const Gw2Ui::ChipItem viewChips[2] = {{"List", nullptr, {}, 104.f}, {"Timeline", nullptr, {}, 122.f}};
     Gw2Ui::ChipFlow("tview", viewChips, 2, &g_tView, 32.f, 18.f, 6.f);
     if (g_tView == 1)
     {
-        const int hrs[5] = { 2, 4, 6, 8, 12 };
+        const int hrs[5] = {2, 4, 6, 8, 12};
         char winLbl[5][8];
         Gw2Ui::ChipItem winChips[5];
         int winSel = 0;
         for (int i = 0; i < 5; ++i)
         {
             std::snprintf(winLbl[i], sizeof(winLbl[i]), "%dh", hrs[i]);
-            winChips[i] = Gw2Ui::ChipItem{ winLbl[i], nullptr, {}, 44.f };
-            if (g_tWindow == hrs[i]) winSel = i;
+            winChips[i] = Gw2Ui::ChipItem{winLbl[i], nullptr, {}, 44.f};
+            if (g_tWindow == hrs[i])
+                winSel = i;
         }
         ImGui::SameLine(0.f, topGap);
-        if (Gw2Ui::ChipFlow("twin", winChips, 5, &winSel, 32.f, 16.f, 4.f)) g_tWindow = hrs[winSel];
+        if (Gw2Ui::ChipFlow("twin", winChips, 5, &winSel, 32.f, 16.f, 4.f))
+            g_tWindow = hrs[winSel];
     }
     // Row 2: the category chips, scaled to fill the row. "Favorites" is a scope like the rest, so the board can
     // be narrowed to the handful of events the player actually runs.
     const Gw2Ui::ChipItem catChips[7] = {
-        { "All" }, { "Favorites" }, { "Bosses" }, { "Metas" }, { "Festival" }, { "Other" }, { "Cycles" } };
+        {"All"}, {"Favorites"}, {"Bosses"}, {"Metas"}, {"Festival"}, {"Other"}, {"Cycles"}};
     Gw2Ui::ChipRow("tcat", catChips, 7, &g_tCat, 30.f, 16.f, 5.f, 56.f);
     Gw2Ui::Divider(0.f);
 
     const int nowSec = EventSchedule::UtcSecondOfDay();
-    const int now = nowSec / 60;   // the cycles scope + timeline still lay out per minute
-    if (g_tCat == kTimerCatCycles) { DrawTimersCycles(app, now); return; }   // Cycles -- world clocks + PvP, grouped (no travel)
+    const int now = nowSec / 60; // the cycles scope + timeline still lay out per minute
+    if (g_tCat == kTimerCatCycles)
+    {
+        DrawTimersCycles(app, now);
+        return;
+    } // Cycles -- world clocks + PvP, grouped (no travel)
     const bool favOnly = (g_tCat == kTimerCatFavorites);
     std::vector<UpcomingEvent> up;
     up.reserve(256);
-    for (const EventTimer& ev : app.eventTimers.Events())
+    for (const EventTimer &ev : app.eventTimers.Events())
     {
-        if (ev.ScheduleMinutes.empty() || !TimerMatches(ev)) continue;
-        if (favOnly && !EventFavorites::IsFavorite(ev.Key)) continue;
+        if (ev.ScheduleMinutes.empty() || !TimerMatches(ev))
+            continue;
+        if (favOnly && !EventFavorites::IsFavorite(ev.Key))
+            continue;
         up.push_back(NextOccurrence(ev, nowSec));
     }
     // Favorites float to the top of every scope -- otherwise starring an event would change nothing you can see.
-    std::sort(up.begin(), up.end(), [](const UpcomingEvent& a, const UpcomingEvent& b) {
+    std::sort(up.begin(), up.end(), [](const UpcomingEvent &a, const UpcomingEvent &b)
+              {
         const bool fa = EventFavorites::IsFavorite(a.Event->Key), fb = EventFavorites::IsFavorite(b.Event->Key);
         if (fa != fb) return fa > fb;
         if (a.Active != b.Active) return a.Active > b.Active;               // active first
         if (a.Active) return a.EndsInMinutes < b.EndsInMinutes;            // active: soonest-ending first (not A-Z)
         if (a.UntilSeconds != b.UntilSeconds) return a.UntilSeconds < b.UntilSeconds;   // upcoming: soonest first
-        return a.Event->Name < b.Event->Name;
-    });
+        return a.Event->Name < b.Event->Name; });
     if (up.empty())
     {
         Gw2Ui::Label(favOnly ? "No favorites yet - click the star on an event to pin it here."
@@ -709,33 +854,38 @@ void ViewerEvents::DrawTimersTab(App& app)
         return;
     }
 
-    if (g_tView == 0) DrawTimersList(app, up);
-    else              DrawTimersTimeline(app, up, now);
+    if (g_tView == 0)
+        DrawTimersList(app, up);
+    else
+        DrawTimersTimeline(app, up, now);
 }
 
-int ViewerEvents::DrawTimers(App& app, float fs, Gw2Ui::SectionPresentation presentation)
+int ViewerEvents::DrawTimers(App &app, float fs, Gw2Ui::SectionPresentation presentation)
 {
-    if (!app.eventTimers.Loaded() || !app.state.zone.Loaded) return 0;
+    if (!app.eventTimers.Loaded() || !app.state.zone.Loaded)
+        return 0;
 
     const int nowSec = EventSchedule::UtcSecondOfDay();
     std::vector<UpcomingEvent> upcoming;
-    for (const EventTimer* ev : app.eventTimers.EventsForMap(app.state.zone.MapId))
+    for (const EventTimer *ev : app.eventTimers.EventsForMap(app.state.zone.MapId))
     {
-        if (!ev || ev->ScheduleMinutes.empty()) continue;
+        if (!ev || ev->ScheduleMinutes.empty())
+            continue;
         upcoming.push_back(NextOccurrence(*ev, nowSec));
     }
-    std::sort(upcoming.begin(), upcoming.end(), [](const UpcomingEvent& a, const UpcomingEvent& b) {
+    std::sort(upcoming.begin(), upcoming.end(), [](const UpcomingEvent &a, const UpcomingEvent &b)
+              {
         if (a.Active != b.Active) return a.Active > b.Active;
         if (a.UntilSeconds != b.UntilSeconds) return a.UntilSeconds < b.UntilSeconds;
-        return a.Event->Name < b.Event->Name;
-    });
+        return a.Event->Name < b.Event->Name; });
 
-    std::vector<const EventChain*> chains = app.eventTimers.ChainsForMap(app.state.zone.MapId);
-    if (upcoming.empty() && chains.empty()) return 0;
+    std::vector<const EventChain *> chains = app.eventTimers.ChainsForMap(app.state.zone.MapId);
+    if (upcoming.empty() && chains.empty())
+        return 0;
 
     ImGui::Spacing();
     Gw2Ui::BeginSection("event-timers", presentation, IM_COL32(255, 198, 82, 220),
-                       IM_COL32(3, 5, 5, 126), IM_COL32(150, 118, 64, 128));
+                        IM_COL32(3, 5, 5, 126), IM_COL32(150, 118, 64, 128));
     char right[32];
     std::snprintf(right, sizeof(right), upcoming.empty() ? "%d chains" : "next %d", upcoming.empty() ? (int)chains.size() : (int)upcoming.size());
     Gw2Ui::SectionHeader(upcoming.empty() ? "Event Chains" : "Timed Events", right, fs - 3.f);
@@ -786,20 +936,24 @@ namespace
 
 static std::string EventAreaDistanceText(float distance)
 {
-    if (distance <= 8.f) return "near";
+    if (distance <= 8.f)
+        return "near";
     char text[32];
-    if (distance < 1000.f) std::snprintf(text, sizeof(text), "%.0fm", distance);
-    else std::snprintf(text, sizeof(text), "%.1fkm", distance / 1000.f);
+    if (distance < 1000.f)
+        std::snprintf(text, sizeof(text), "%.0fm", distance);
+    else
+        std::snprintf(text, sizeof(text), "%.1fkm", distance / 1000.f);
     return text;
 }
 
-static void DrawEventAreaRow(App& app, const NearbyEventArea& nearby, float fs, int row, bool completed)
+static void DrawEventAreaRow(App &app, const NearbyEventArea &nearby, float fs, int row, bool completed)
 {
-    const auto& area = *nearby.Area;
+    const auto &area = *nearby.Area;
     ImGui::PushID(area.EventId.c_str());
     auto meta = EventUi::CategoryLabel(area.Category) + (area.Level > 0 ? "  -  Lv " + std::to_string(area.Level) : "");
     const auto location = EventUi::LocationText(area);
-    if (!location.empty()) meta += "  -  " + location;
+    if (!location.empty())
+        meta += "  -  " + location;
     const auto distance = EventAreaDistanceText(nearby.EdgeDistanceMeters);
     Gw2Ui::ChecklistItemSpec spec;
     spec.Id = "##eventarea";
@@ -814,39 +968,51 @@ static void DrawEventAreaRow(App& app, const NearbyEventArea& nearby, float fs, 
     spec.Color = EventUi::CategoryColor(area.Category);
     spec.Marked = completed;
     spec.CanMark = EventProgressStore::CanMark(app.state.currentChar);
-    spec.DrawIcon = [&area, completed](auto* list, auto center, auto size) {
+    spec.DrawIcon = [&area, completed](auto *list, auto center, auto size)
+    {
         Render::DrawGlyph(list, center, size, Render::Glyph::Event,
-                          completed ? Gw2Ui::kTextDim : EventUi::CategoryColor(area.Category), {false,false,false});
+                          completed ? Gw2Ui::kTextDim : EventUi::CategoryColor(area.Category), {false, false, false});
     };
     const auto hit = Gw2Ui::ChecklistItem(spec, 0, row);
-    if (hit.CheckboxClicked) app.eventProgress.SetComplete(app.state.currentChar, area.EventId, !completed);
-    if (hit.BodyClicked) EventUi::Travel(app, area);
-    if (hit.Row.hovered) EventUi::Tooltip(area);
+    if (hit.CheckboxClicked)
+        app.eventProgress.SetComplete(app.state.currentChar, area.EventId, !completed);
+    if (hit.BodyClicked)
+        EventUi::Travel(app, area);
+    if (hit.Row.hovered)
+        EventUi::Tooltip(area);
     EventUi::Menu(app, area, hit.Row.hovered);
     ImGui::PopID();
 }
 
-int ViewerEvents::DrawAreas(App& app, int currentIndex, float fs, int maxRows, Gw2Ui::SectionPresentation presentation)
+int ViewerEvents::DrawAreas(App &app, int currentIndex, float fs, int maxRows, Gw2Ui::SectionPresentation presentation)
 {
-    if (!app.eventAreas.Loaded() || !app.state.zone.Loaded || maxRows <= 0) return 0;
-    const auto& zone = app.state.zone;
-    if (app.eventAreas.EventsForMap(zone.MapId).empty()) return 0;
+    if (!app.eventAreas.Loaded() || !app.state.zone.Loaded || maxRows <= 0)
+        return 0;
+    const auto &zone = app.state.zone;
+    if (app.eventAreas.EventsForMap(zone.MapId).empty())
+        return 0;
     float x, z;
-    if (MumbleLink) { x = MumbleLink->AvatarPosition.X; z = MumbleLink->AvatarPosition.Z; }
+    if (MumbleLink)
+    {
+        x = MumbleLink->AvatarPosition.X;
+        z = MumbleLink->AvatarPosition.Z;
+    }
     else if (currentIndex >= 0 && currentIndex < (int)zone.Steps.size())
     {
-        const auto& step = zone.Steps[currentIndex];
+        const auto &step = zone.Steps[currentIndex];
         Coords::ContinentToWorldXZ(step.CX, step.CY, zone.ContRect, zone.MapRect, x, z);
     }
     else if (zone.HasRects)
         Coords::ContinentToWorldXZ((zone.ContRect[0] + zone.ContRect[2]) * 0.5f,
                                    (zone.ContRect[1] + zone.ContRect[3]) * 0.5f, zone.ContRect, zone.MapRect, x, z);
-    else return 0;
+    else
+        return 0;
     const auto nearby = app.eventAreas.NearbyForMap(zone.MapId, x, z, zone.MinLevel, zone.MaxLevel);
     ImGui::Spacing();
-    Gw2Ui::BeginSection("event-areas", presentation, IM_COL32(120,210,150,220), IM_COL32(3,5,5,126), IM_COL32(98,142,84,128));
+    Gw2Ui::BeginSection("event-areas", presentation, IM_COL32(120, 210, 150, 220), IM_COL32(3, 5, 5, 126), IM_COL32(98, 142, 84, 128));
     Gw2Ui::SectionHeader("Nearby Events", nullptr, std::max(12.f, fs - 2.f));
-    Gw2Ui::SearchToolbar("##eventsearch", eventSearch_, sizeof(eventSearch_), "Search events...", [&] {
+    Gw2Ui::SearchToolbar("##eventsearch", eventSearch_, sizeof(eventSearch_), "Search events...", [&]
+                         {
         const float scale = Gw2Ui::TextScale();
         if (Gw2Ui::ShowCompletedChip("##eventshowdone", app.config.viewerShowCompletedEvents, ImVec2(38.f * scale, 30.f * scale),
                                     "Show completed events -- untick or right-click to mark incomplete"))
@@ -856,16 +1022,18 @@ int ViewerEvents::DrawAreas(App& app, int currentIndex, float fs, int maxRows, G
         Gw2Ui::SameLineRightCluster(checklistWidth, 6.f * scale);
         if (Gw2Ui::ActionButtonPx("Event checklist", checklistWidth, 30.f * scale, Gw2Ui::ActionButtonVariant::Normal,
                                  "Open the full event checklist for this zone"))
-            OpenEventChecklist(app, zone.MapId);
-    });
+            OpenEventChecklist(app, zone.MapId); });
     const auto events = BuildEventList(nearby, app.eventProgress, app.state.currentChar, maxRows, app.config.viewerShowCompletedEvents,
-        [](const auto& event) { return Gw2Ui::MatchesTextFilter(event.Name + " " + EventUi::CategoryLabel(event.Category), eventSearch_); });
+                                       [](const auto &event)
+                                       { return Gw2Ui::MatchesTextFilter(event.Name + " " + EventUi::CategoryLabel(event.Category), eventSearch_); });
     int drawn = 0;
-    for (const auto& event : events.Remaining) DrawEventAreaRow(app, event, fs, drawn++, false);
+    for (const auto &event : events.Remaining)
+        DrawEventAreaRow(app, event, fs, drawn++, false);
     if (!events.Completed.empty())
     {
         Gw2Ui::SectionHeader("Completed", nullptr, std::max(12.f, fs - 2.f));
-        for (const auto& event : events.Completed) DrawEventAreaRow(app, event, fs, drawn++, true);
+        for (const auto &event : events.Completed)
+            DrawEventAreaRow(app, event, fs, drawn++, true);
     }
     if (!drawn)
         Gw2Ui::LabelWrapped("No remaining events match this view. Open the checklist to browse the full zone.", Gw2Ui::kTextSub, false, nullptr, std::max(12.f, fs - 4.f));

@@ -18,6 +18,9 @@
 #include "util/Dyes.h"
 #include "api/Client.h"
 #include "app/App.h"
+#include "app/RuntimeStatus.h"
+#include "render/RenderResources.h"
+#include <atomic>
 #include "util/Draw.h"
 #include "util/Json.h"
 #include "world/Markers.h"
@@ -51,7 +54,7 @@
 #include "app/EventWatch.h"     // staged "starts in N" reminders for belled events
 #include "ui/InputProbe.h"      // opt-in keyboard/window diagnostic (readout in the Diagnostics section)
 #include "world/HeartHints.h"
-#include "app/CharRegistry.h"   // name->created-id registry (rename detector for per-character data)
+#include "app/CharRegistry.h" // name->created-id registry (rename detector for per-character data)
 #include "app/SectorData.h"
 #include "app/ItemCatalog.h"
 #include "app/SkinCatalog.h"
@@ -105,10 +108,39 @@ NexusLinkData_t *NexusLink = nullptr;
 // the Nexus Load/Unload lifecycle). The file-static helpers below read/write it through this pointer.
 static App *g_app = nullptr; // private to this TU: only the Nexus C callbacks below reach it; new'd in AddonLoad, delete'd in AddonUnload
 
+static AddonLifecycle g_life;
+static Input::Router g_input;
+static std::atomic<HWND> g_window{nullptr};
+static bool g_rendered = false;
+static unsigned g_warmedDevice = 0;
+static double g_saveMs = 0;
+// Only the load/unload owner changes registrations. Track partial startup
+// so rollback uses the very same teardown as a normal disable.
+struct HostRegistrations
+{
+    bool window = false, post = false, render = false;
+    bool bind = false, shortcut = false, menu = false;
+    std::vector<std::string> fonts;
+};
+static HostRegistrations g_hooks;
+
+uintptr_t Runtime::FocusedGameWindow()
+{
+    const HWND window = g_window.load();
+    DWORD pid = 0;
+    if (!window || window != GetForegroundWindow() || !GameHasFocus() ||
+        !GetWindowThreadProcessId(window, &pid) || pid != GetCurrentProcessId())
+        return 0;
+    return reinterpret_cast<uintptr_t>(window);
+}
+
+Runtime::Status Runtime::Inspect() { return {g_life.Inspect(), g_input.Inspect(), g_saveMs}; }
+
 // Nexus FONTS_RECEIVECALLBACK: the atlas finished baking our TTF; store the face + (re)apply the choice.
 static void OnFontLoaded(const char *id, void *font)
 {
-    if (!id || !g_app)
+    AddonLifecycle::Callback call(g_life);
+    if (!call || !id || !g_app)
         return;
     // Zone Display banner faces (96px) are SEPARATE from the UI ladder (intentionally scaled big; own math).
     if (std::strcmp(id, "TC_ZD_BANNER") == 0)
@@ -161,14 +193,6 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason, LPVOID /*reserved*/)
 }
 // (The arrow right-click menu is now the shared QuickMenu -- every arrow surface builds QuickMenu::ArrowNodes and
 //  the picked id is run by QuickMenu::ArrowDispatch; see the arrowDispatch lambda in Render.)
-
-// -- The guide viewer: a GW2-styled floating panel with
-// the zone header, the current objective (icon + name + distance/ETA + detail), the remaining-objective
-// checklist (tick to complete / click to target, rows on RowBackground), and -- off-route / off-coverage
-// -- a "next up" recommendation bar. Honors viewerLocked / panelOpacity / viewerFontSize / boldText /
-// showUpcoming. Completion is the persistent ProgressStore. --
-
-static bool HandleLocalKeybind(UINT uMsg, WPARAM wParam, LPARAM lParam);
 
 static void DoToggleSettings()
 {
@@ -256,22 +280,47 @@ static void DoToggleTrail()
     g_app->settingsDirty = true;
 }
 
-// Nexus WndProc hook: while one of OUR Gw2Ui windows is focused, CONSUME Escape so closing it doesn't also
-// reach the game (Escape menu) or Nexus (closing its own window). Return 0 to consume, else the message to
-// pass it on. Acts on the initial press only (skips auto-repeat) but consumes repeats too so no menu sneaks in.
-static UINT OnWndProc(HWND /*hWnd*/, UINT uMsg, WPARAM wParam, LPARAM lParam)
+// This can run outside Render. Never inspect App, the shared ImGui context
+// or a window title here. Stay registered through the last Present on exit.
+static UINT OnWndProc(HWND hwnd, UINT msg, WPARAM key, LPARAM bits)
 {
-    if (g_app && g_app->config.inputProbe)
-        InputProbe::NoteMessage(uMsg); // BEFORE we consume anything, so the count is what ARRIVED
-    if (HandleLocalKeybind(uMsg, wParam, lParam))
-        return 0;
-    if ((uMsg == WM_KEYDOWN || uMsg == WM_SYSKEYDOWN) && wParam == VK_ESCAPE && Gw2Ui::WindowEatsEscape())
+    if (msg == WM_DESTROY)
     {
-        if (!(lParam & (1 << 30)))
-            Gw2Ui::RequestEscapeClose(); // initial press, not auto-repeat
-        return 0;                        // consume -> no game menu, no Nexus close
+        g_life.WindowDestroyed();
+        return msg;
     }
-    return uMsg;
+    AddonLifecycle::Callback call(g_life);
+    if (!call)
+        return msg;
+    g_window = hwnd;
+    switch (msg)
+    {
+    case WM_KILLFOCUS:
+    case WM_CANCELMODE:
+        g_input.Reset();
+        break;
+    case WM_ACTIVATEAPP:
+        if (!key)
+            g_input.Reset();
+        break;
+    case WM_LBUTTONDOWN:
+    case WM_LBUTTONDBLCLK:
+        g_input.NoteMouse(true);
+        break;
+    case WM_LBUTTONUP:
+        g_input.NoteMouse(false);
+        break;
+    case WM_CHAR:
+        g_input.NoteCharacter();
+        break;
+    case WM_KEYDOWN:
+    case WM_SYSKEYDOWN:
+        if (g_input.Press(static_cast<int>(key), GetKeyState(VK_CONTROL) < 0,
+                          GetKeyState(VK_SHIFT) < 0, GetKeyState(VK_MENU) < 0, (bits & (1L << 30)) != 0))
+            return 0;
+        break;
+    }
+    return msg;
 }
 
 // Clicked chat-link travel (config.chatLinkTravel) + its R&D probe (config.mapCenterProbe). When the world map
@@ -303,7 +352,7 @@ static void UpdateChatLinkWatch()
         s_stable = 0;
         s_dragRun = 0;
         s_dragged = false;
-        s_ours = g_app->state.mapAssist.active; // OUR travel/map-assist drove this open
+        s_ours = g_app->state.mapAssist.Active(); // OUR travel/map-assist drove this open
         s_openCx = s_lastCx = ctx.MapCenterX;
         s_openCy = s_lastCy = ctx.MapCenterY;
         s_openT = ImGui::GetTime();
@@ -318,7 +367,7 @@ static void UpdateChatLinkWatch()
     else if (open && s_watching) // track the auto-pan, who drove it, and whether it settled
     {
         ++s_frames;
-        if (g_app->state.mapAssist.active)
+        if (g_app->state.mapAssist.Active())
             s_ours = true; // our pan (may start after open)
         if (GetAsyncKeyState(VK_LBUTTON) & 0x8000)
         {
@@ -350,295 +399,82 @@ static void UpdateChatLinkWatch()
     s_prevOpen = open;
 }
 
-// -- Guide action keybinds (registered with Nexus InputBinds in AddonLoad). Fire on release. --
-// Toggle on PRESS, not release: the tray icon's left-click goes through Nexus InputBindApi::Invoke(id),
-// which fires the handler once with aIsRelease=false (a press). Acting only on release made the tray
-// click a no-op. A keyboard bind still sends press then release, so this toggles once (release ignored).
-static void OnToggleSettings(const char *, bool aRelease)
+// Nexus requires one private InputBind for tray left-click. Local shortcuts
+// share a single dispatch table and are never re-registered on settings edits.
+static void OnTogglePanel(const char *, bool release)
 {
-    if (g_app && aRelease)
-        DoToggleSettings();
+    AddonLifecycle::Callback call(g_life);
+    if (call && !release)
+        g_input.Tray();
 }
 
-static void OnToggleGuide(const char *, bool aRelease)
+static void OnTrayMenu()
 {
-    if (g_app && !aRelease)
-        DoToggleGuide();
-}
-// The tray icon's left-click: show/hide just the GUIDE PANEL (viewerStyle None <-> last style) -- non-destructive
-// (the arrow / trail / markers / map pins keep running). Remembers the last non-None style across reloads.
-static void OnTogglePanel(const char *, bool aRelease)
-{
-    if (g_app && !aRelease)
-        DoTogglePanel();
-}
-static void OnMarkDone(const char *, bool aRelease)
-{
-    if (g_app && aRelease)
-        DoMarkDone();
-}
-static void OnBack(const char *, bool aRelease)
-{
-    if (g_app && aRelease)
-        DoBack();
-}
-static void OnCopyWaypoint(const char *, bool aRelease)
-{
-    if (g_app && aRelease)
-        DoCopyWaypoint();
-}
-// Loadout switches are DEFERRED (queued for the next frame's Loadouts::ProcessPending) -- a SetActive must not
-// mutate a family mid-render. Fire on release like the other guide binds.
-static void OnLoadoutCycle(const char *, bool aRelease)
-{
-    if (g_app && aRelease)
-        DoLoadoutCycle();
-}
-static void OnLoadout1(const char *, bool aRelease)
-{
-    if (g_app && aRelease)
-        DoLoadout(0);
-}
-static void OnLoadout2(const char *, bool aRelease)
-{
-    if (g_app && aRelease)
-        DoLoadout(1);
-}
-static void OnLoadout3(const char *, bool aRelease)
-{
-    if (g_app && aRelease)
-        DoLoadout(2);
-}
-static void OnZoneReannounce(const char *, bool aRelease)
-{
-    if (g_app && aRelease)
-        DoZoneReannounce();
-}
-static void OnToggleMarkers(const char *, bool aRelease)
-{
-    if (g_app && aRelease)
-        DoToggleMarkers();
-}
-static void OnToggleTrail(const char *, bool aRelease)
-{
-    if (g_app && aRelease)
-        DoToggleTrail();
+    AddonLifecycle::Callback call(g_life);
+    if (call)
+        RenderQuickAccessMenu();
 }
 
-static bool IsExplicitlyUnbound(const char *combo)
+struct Binding
 {
-    return combo && std::strcmp(combo, "(null)") == 0;
-}
+    char (Config::*key)[64];
+    void (*invoke)();
+};
+static constexpr Binding kBindings[] = {
+    {&Config::keyToggleSettings, DoToggleSettings},
+    {&Config::keyTogglePanel, DoTogglePanel},
+    {&Config::keyToggleGuide, DoToggleGuide},
+    {&Config::keyMarkDone, DoMarkDone},
+    {&Config::keyBack, DoBack},
+    {&Config::keyCopyWp, DoCopyWaypoint},
+    {&Config::keyLoadoutCycle, DoLoadoutCycle},
+    {&Config::keyLoadout1, []()
+     { DoLoadout(0); }},
+    {&Config::keyLoadout2, []()
+     { DoLoadout(1); }},
+    {&Config::keyLoadout3, []()
+     { DoLoadout(2); }},
+    {&Config::keyZoneReannounce, DoZoneReannounce},
+    {&Config::keyToggleMarkers, DoToggleMarkers},
+    {&Config::keyToggleTrail, DoToggleTrail},
+};
+static_assert(std::size(kBindings) == static_cast<size_t>(Input::Action::Count));
 
-static bool IsUntouchedBind(const char *combo)
+static void BeginInput()
 {
-    return !combo || !combo[0] || std::strcmp(combo, "Not set") == 0;
-}
-
-static bool IsLocalBindActive(const char *combo)
-{
-    return combo && combo[0] && !IsUntouchedBind(combo) && !IsExplicitlyUnbound(combo);
-}
-
-static bool EntryKeyName(int vk, char *out, size_t outSize)
-{
-    if (!out || outSize == 0)
-        return false;
-    out[0] = '\0';
-    if ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9'))
+    auto batch = g_input.Take();
+    Gw2Ui::BeginInteractions(batch.reset);
+    if (batch.reset)
     {
-        std::snprintf(out, outSize, "%c", (char)vk);
-        return true;
+        HUD::ResetInteraction();
+        Dashboard::ResetInteraction();
+        InfoPanel::ResetInteraction();
+        g_app->state.mapAssist = {};
     }
-    if (vk >= VK_F1 && vk <= VK_F24)
+    for (size_t i = 0; i < batch.count; ++i)
     {
-        std::snprintf(out, outSize, "F%d", vk - VK_F1 + 1);
-        return true;
-    }
-    if (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9)
-    {
-        std::snprintf(out, outSize, "NUM %d", vk - VK_NUMPAD0);
-        return true;
-    }
-
-    const char *name = nullptr;
-    switch (vk)
-    {
-    case VK_SPACE: name = "SPACE"; break;
-    case VK_RETURN: name = "ENTER"; break;
-    case VK_TAB: name = "TAB"; break;
-    case VK_BACK: name = "BACKSPACE"; break;
-    case VK_INSERT: name = "INSERT"; break;
-    case VK_DELETE: name = "DELETE"; break;
-    case VK_HOME: name = "HOME"; break;
-    case VK_END: name = "END"; break;
-    case VK_PRIOR: name = "PAGEUP"; break;
-    case VK_NEXT: name = "PAGEDOWN"; break;
-    case VK_UP: name = "UP"; break;
-    case VK_DOWN: name = "DOWN"; break;
-    case VK_LEFT: name = "LEFT"; break;
-    case VK_RIGHT: name = "RIGHT"; break;
-    case VK_ADD: name = "NUM +"; break;
-    case VK_SUBTRACT: name = "NUM -"; break;
-    case VK_MULTIPLY: name = "NUM *"; break;
-    case VK_DIVIDE: name = "NUM /"; break;
-    case VK_DECIMAL: name = "NUM ."; break;
-    case VK_OEM_1: name = ";"; break;
-    case VK_OEM_PLUS: name = "="; break;
-    case VK_OEM_COMMA: name = ","; break;
-    case VK_OEM_MINUS: name = "-"; break;
-    case VK_OEM_PERIOD: name = "."; break;
-    case VK_OEM_2: name = "/"; break;
-    case VK_OEM_3: name = "`"; break;
-    case VK_OEM_4: name = "["; break;
-    case VK_OEM_5: name = "\\"; break;
-    case VK_OEM_6: name = "]"; break;
-    case VK_OEM_7: name = "'"; break;
-    default: break;
-    }
-    if (name)
-    {
-        std::snprintf(out, outSize, "%s", name);
-        return true;
-    }
-
-    char fallback[32] = {};
-    const UINT sc = MapVirtualKeyA((UINT)vk, MAPVK_VK_TO_VSC);
-    if (sc == 0 || GetKeyNameTextA((LONG)(sc << 16), fallback, sizeof(fallback)) <= 0)
-        return false;
-    for (char &c : fallback)
-        c = (char)std::toupper((unsigned char)c);
-    std::snprintf(out, outSize, "%s", fallback);
-    return out[0] != '\0';
-}
-
-static bool EntryIsModifierOrMouse(int vk)
-{
-    switch (vk)
-    {
-    case VK_CONTROL:
-    case VK_SHIFT:
-    case VK_MENU:
-    case VK_LCONTROL:
-    case VK_RCONTROL:
-    case VK_LSHIFT:
-    case VK_RSHIFT:
-    case VK_LMENU:
-    case VK_RMENU:
-    case VK_LBUTTON:
-    case VK_RBUTTON:
-    case VK_MBUTTON:
-    case VK_XBUTTON1:
-    case VK_XBUTTON2:
-        return true;
-    default:
-        return false;
+        const auto &cmd = batch.commands[i];
+        if (cmd.action == Input::Action::Close)
+            Gw2Ui::RequestClose(cmd.owner);
+        else if (cmd.action == Input::Action::Assign)
+            Gw2Ui::AssignKey(cmd.owner, cmd.combo.data());
+        else
+            kBindings[static_cast<size_t>(cmd.action)].invoke();
     }
 }
 
-static bool EventComboString(WPARAM wParam, char *out, size_t outSize)
+static void PublishInput()
 {
-    if (!out || outSize == 0)
-        return false;
-    out[0] = '\0';
-    const int vk = (int)wParam;
-    if (vk == VK_ESCAPE || EntryIsModifierOrMouse(vk))
-        return false;
-
-    char keyName[32] = {};
-    if (!EntryKeyName(vk, keyName, sizeof(keyName)))
-        return false;
-    const bool ctrl = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
-    const bool shift = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
-    const bool alt = (GetKeyState(VK_MENU) & 0x8000) != 0;
-    std::snprintf(out, outSize, "%s%s%s%s",
-                  ctrl ? "CTRL+" : "", shift ? "SHIFT+" : "", alt ? "ALT+" : "", keyName);
-    return out[0] != '\0';
-}
-
-static bool ComboEquals(const char *a, const char *b)
-{
-    return a && b && _stricmp(a, b) == 0;
-}
-
-static bool HandleLocalKeybind(UINT uMsg, WPARAM wParam, LPARAM lParam)
-{
-    if (!g_app || (uMsg != WM_KEYDOWN && uMsg != WM_SYSKEYDOWN) || (lParam & (1 << 30)) || Gw2Ui::KeybindCaptureActive())
-        return false;
-
-    // A focused text field owns the keyboard, UNCONDITIONALLY. This used to exempt Ctrl/Alt combos, so every
-    // Ctrl bind stayed live while you were typing -- Ctrl+A/C/V/X in any of our text fields ran an addon action
-    // and CONSUMED the key (return 0 below) instead of selecting/copying/pasting. WantTextInput is exactly the
-    // "someone is typing" signal; there is no combo worth stealing from an active field.
-    if (ImGui::GetCurrentContext() && ImGui::GetIO().WantTextInput)
-        return false;
-
-    char combo[64] = {};
-    if (!EventComboString(wParam, combo, sizeof(combo)))
-        return false;
-
-    Config &c = g_app->config;
-    struct LocalBind
-    {
-        const char *combo;
-        void (*action)();
-    };
-    const LocalBind binds[] = {
-        {c.keyToggleSettings, DoToggleSettings},
-        {c.keyTogglePanel, DoTogglePanel},
-        {c.keyToggleGuide, DoToggleGuide},
-        {c.keyMarkDone, DoMarkDone},
-        {c.keyBack, DoBack},
-        {c.keyCopyWp, DoCopyWaypoint},
-        {c.keyLoadoutCycle, DoLoadoutCycle},
-        {c.keyLoadout1, []() { DoLoadout(0); }},
-        {c.keyLoadout2, []() { DoLoadout(1); }},
-        {c.keyLoadout3, []() { DoLoadout(2); }},
-        {c.keyZoneReannounce, DoZoneReannounce},
-        {c.keyToggleMarkers, DoToggleMarkers},
-        {c.keyToggleTrail, DoToggleTrail},
-    };
-
-    for (const LocalBind &b : binds)
-    {
-        if (IsLocalBindActive(b.combo) && ComboEquals(b.combo, combo))
-        {
-            b.action();
-            return true;
-        }
-    }
-    return false;
-}
-
-// Nexus does not expose a read/write API for its saved user keybinds, only registration/default binding.
-// User-configurable Tyrian Codex hotkeys are handled internally by OnWndProc. Do not register them with
-// Nexus: registered InputBinds show up in Nexus settings and create a second, conflicting source of truth.
-void ApplyKeybinds(App &app) // declared in app/Glue.h; retained as the lifecycle hook for the bridge/cleanup.
-{
-    (void)app;
-    if (!APIDefs)
-        return;
-    const char *legacyIds[] = {
-        "TC_TOGGLE_SETTINGS",
-        "TC_TOGGLE_PANEL",
-        "TC_TOGGLE_GUIDE",
-        "TC_MARK_DONE",
-        "TC_BACK",
-        "TC_COPY_WP",
-        "TC_LOADOUT_CYCLE",
-        "TC_LOADOUT_1",
-        "TC_LOADOUT_2",
-        "TC_LOADOUT_3",
-        "TC_ZONE_REANNOUNCE",
-        "TC_TOGGLE_MARKERS",
-        "TC_TOGGLE_TRAIL",
-        "TC_TOGGLE_PANEL_QA",
-    };
-    if (APIDefs->InputBinds_Deregister)
-        for (const char *id : legacyIds)
-            APIDefs->InputBinds_Deregister(id);
-    if (APIDefs->InputBinds_RegisterWithString)
-        APIDefs->InputBinds_RegisterWithString("TC_TOGGLE_PANEL_QA", OnTogglePanel, "(null)");
+    const auto ui = Gw2Ui::EndInteractions();
+    Input::Policy snapshot;
+    snapshot.closeOwner = ui.close;
+    snapshot.captureOwner = ui.capture;
+    snapshot.typing = ui.typing || TextboxHasFocus();
+    snapshot.popup = ui.popup;
+    snapshot.probe = g_app->config.inputProbe;
+    for (size_t i = 0; i < snapshot.keys.size(); ++i)
+        std::memcpy(snapshot.keys[i].data(), g_app->config.*kBindings[i].key, snapshot.keys[i].size());
+    g_input.Publish(snapshot);
 }
 
 // The active trail in CONTINENT coords, for the in-game map / minimap overlay (which work in continent
@@ -790,32 +626,34 @@ static void DrawBootstrapPanel()
 
 static void Render()
 {
-    if (!g_app || !APIDefs)
+    AddonLifecycle::Callback call(g_life);
+    if (!call || !g_app || !APIDefs)
         return;
     try
     {
         InputProbe::SetEnabled(g_app->config.inputProbe); // one gate: Gw2Ui's text boxes check this before reporting
         if (g_app->config.inputProbe)
             InputProbe::SampleFrame(); // FIRST: ImGui's character queue is drained by whichever InputText consumes it
-        Gw2Ui::NewFrameEscReset();                                                                                // clear the per-frame "a Gw2Ui window is focused" flag; BeginWindow re-sets it
+        if (!RenderResources::BeginFrame())
+            return;
+        BeginInput();
         Gw2Ui::SetGlobalScale(g_app->config.uiScale);                                                             // one addon-wide screen UI multiplier; local panel/text scales stack on top
         Gw2Ui::SetTooltipFontSize(kFontSizePx[std::clamp(g_app->config.tooltipFontSize, 0, kFontSizeCount - 1)]); // push the user's tooltip text size into the framework
         UpdateChatLinkWatch();                                                                                    // clicked-chat-link travel (default on) + the map-center probe (default off) -- inside the try so a chat/travel exception can't escape into GW2's render loop
-        g_app->api.Pump();                      // deliver any completed API callbacks on this (render) thread before drawing
-        g_app->wiki.Pump();                     // deliver wiki service completions on the render thread; network stays on its worker
-        TpPrices::Pump();                       // batch-fetch any item prices the Items tab asked for last frame
-        OwnedTex::Tick(ImGui::GetFrameCount()); // advance the addon-owned-texture frame + LRU-evict stale tile/icon VRAM
+        g_app->api.Pump();                                                                                        // deliver any completed API callbacks on this (render) thread before drawing
+        g_app->wiki.Pump();                                                                                       // deliver wiki service completions on the render thread; network stays on its worker
+        TpPrices::Pump();                                                                                         // batch-fetch any item prices the Items tab asked for last frame
+        OwnedTex::Tick(ImGui::GetFrameCount());                                                                   // advance the addon-owned-texture frame + LRU-evict stale tile/icon VRAM
 
         // Data bootstrap gate: on a fresh install / update, EVERY data-dependent path below is held until the core
-        // data download finishes. The pumps above keep the API/image/wiki workers alive during the download; here we
+        // data download finishes. The pumps above keep the API/image/wiki workers alive during the download, here we
         // run LoadAllData ONCE on the render thread the frame core is Ready, then draw a progress panel until then.
-        static bool s_dataLoaded = false;
-        if (!s_dataLoaded)
+        if (!g_app->coreLoaded)
         {
             if (DataBootstrap::CurrentPhase() == DataBootstrap::Phase::Ready)
             {
                 LoadAllData(*g_app, DataBootstrap::Base());
-                s_dataLoaded = true;
+                g_app->coreLoaded = true;
                 DataBootstrap::StartAssets(); // now the addon is functional, background-download the image packs
             }
             else
@@ -837,6 +675,11 @@ static void Render()
             }
         }
 
+        if (g_warmedDevice != RenderResources::Inspect().generation)
+        {
+            Fx::Warm();
+            g_warmedDevice = RenderResources::Inspect().generation;
+        }
         g_app->characterLevel.MaybeRefresh(g_app->api, g_app->state, CurrentCharName(), ImGui::GetIO().DeltaTime); // additive: keep state.charLevel current
         {                                                                                                          // The ONE session tracker (time + currency + levels + objectives), independent of dashboard visibility;
             // paused out of gameplay so loading screens don't fragment it. Backs the Sessions tab + Session Stats
@@ -1135,7 +978,8 @@ static void Render()
         // requirement). Builds its own frame camera. Hidden while the fullscreen map is open.
         const bool heartHintsVisible = HeartHints::Enabled(g_app->config) && !IsMapOpen() &&
                                        MumbleLink && MumbleIdent && NexusLink && NexusLink->IsGameplay;
-        if (!heartHintsVisible) g_app->state.heartWorldDetails = HeartDetailView{};
+        if (!heartHintsVisible)
+            g_app->state.heartWorldDetails = HeartDetailView{};
         if ((g_app->config.gatherShow || FarmingGuidance::Active(*g_app) ||
              g_app->config.fishShow || FishingGuidance::Active(*g_app) ||
              heartHintsVisible) &&
@@ -1190,9 +1034,8 @@ static void Render()
         // (g_mapProj) -- otherwise a target placed while moving/turning lands a frame stale, a few px off from
         // GW2's own marker, and then one click can clear only one of the two.
         g_app->mapRenderer.Draw(g_app->config, g_app->state, g_app->travel, g_app->follower, g_app->progress, g_app->dpiWatcher.State());
+        g_app->mapRenderer.HandleClick(g_app->config, g_app->state, g_app->travel); // user clicks take priority
         g_app->mapRenderer.UpdateAssist(g_app->config, g_app->state, g_app->progress);
-
-        g_app->mapRenderer.HandleClick(g_app->config, g_app->state, g_app->travel); // Alt+click -> place/clear a personal target
 
         // The steps panel only makes sense during active gameplay on a real map -- NOT on the character-select
         // / loading / cutscene screens (no character, no map). Gate it like the arrow (IsGameplay). The
@@ -1265,7 +1108,12 @@ static void Render()
         {
             HUD::Render(*g_app);
             InfoPanel::Render(*g_app);
-        } // launcher + data bar -- in-world only
+        }
+        else
+        {
+            HUD::ResetInteraction();
+            InfoPanel::ResetInteraction();
+        }
         Toast::Render(*g_app);             // self-rendered notification pop-ups, on top of everything (foreground draw list)
         g_app->zoneDisplay.Update(*g_app); // detect map/sector change (internally gated); cheap every frame
         g_app->zoneDisplay.Draw(*g_app);   // the animated Region/Zone/Sector banner (foreground draw list, own surface)
@@ -1280,9 +1128,13 @@ static void Render()
                 g_apiKeyApplied = g_app->config.apiKey;
                 g_app->api.SetApiKey(g_app->config.apiKey);
             }
+            const auto start = std::chrono::steady_clock::now();
             SaveSettings(*g_app);
+            g_saveMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
             g_app->settingsDirty = false;
         }
+        PublishInput();
+        g_rendered = true;
     }
     catch (...)
     {
@@ -1336,20 +1188,25 @@ void LoadAllData(App &app, const std::string &base)
 
         // Real GW2 font (Menomonia, bundled). Async: the callback stores each face + reapplies; until then Gw2Ui
         // uses Nexus's font. Bake a native-size ladder (regular + italic) so runs draw at scale ~1.0.
-        if (APIDefs->Fonts_AddFromFile)
+        if (APIDefs->Fonts_AddFromFile && APIDefs->Fonts_Release)
         {
             const std::string reg = base + "\\data\\fonts\\menomonia.ttf";
             const std::string ita = base + "\\data\\fonts\\menomonia-italic.ttf";
+            const auto registerFont = [](const char *id, float size, const std::string &path)
+            {
+                g_hooks.fonts.emplace_back(id);
+                APIDefs->Fonts_AddFromFile(id, size, path.c_str(), OnFontLoaded, nullptr);
+            };
             for (const App::MenoBake &m : g_app->menoLadder)
             {
                 char idR[24], idI[24];
                 std::snprintf(idR, sizeof idR, "TC_MENO_%d", (int)m.px);
                 std::snprintf(idI, sizeof idI, "TC_MENO_IT_%d", (int)m.px);
-                APIDefs->Fonts_AddFromFile(idR, m.px, reg.c_str(), OnFontLoaded, nullptr);
-                APIDefs->Fonts_AddFromFile(idI, m.px, ita.c_str(), OnFontLoaded, nullptr);
+                registerFont(idR, m.px, reg);
+                registerFont(idI, m.px, ita);
             }
-            APIDefs->Fonts_AddFromFile("TC_ZD_BANNER", 96.f, reg.c_str(), OnFontLoaded, nullptr);
-            APIDefs->Fonts_AddFromFile("TC_ZD_KRYTAN", 96.f, (base + "\\data\\fonts\\NewKrytan.ttf").c_str(), OnFontLoaded, nullptr);
+            registerFont("TC_ZD_BANNER", 96.f, reg);
+            registerFont("TC_ZD_KRYTAN", 96.f, base + "\\data\\fonts\\NewKrytan.ttf");
         }
 
         if (Dyes::Load(base, g_app->dyes, g_app->dyeNames))
@@ -1398,7 +1255,7 @@ void LoadAllData(App &app, const std::string &base)
         if (g_app->stories.Load(base + "\\data\\stories.json"))
             APIDefs->Log(LOGL_INFO, "Tyrian Codex", ("Loaded story spine: " + std::to_string(g_app->stories.ByRelease().size()) + " releases.").c_str());
         g_app->storyStore.Load(base + "\\story-account.json", base + "\\story-characters.json");
-        EventFavorites::Load();   // account-wide event favorites + reminder flags (event-favorites.json)
+        EventFavorites::Load(); // account-wide event favorites + reminder flags (event-favorites.json)
         g_app->storyCompletion.RecomputeCompletedReleases();
 
         LoadJournalCache(base + "\\journal-cache.json");
@@ -1416,9 +1273,48 @@ void LoadAllData(App &app, const std::string &base)
     }
 }
 
-static void AddonLoad(AddonAPI_t *aApi)
+static void ReleaseFonts()
 {
-    APIDefs = aApi;
+    for (const auto &id : g_hooks.fonts)
+        APIDefs->Fonts_Release(id.c_str(), OnFontLoaded);
+    g_hooks.fonts.clear();
+}
+
+// Nexus calls this after submitting all ImGui draw lists, even when hidden.
+// Remain registered while the unload worker is waiting for the final frame.
+static void PostRender()
+{
+    if (g_life.TakeCleanup())
+    {
+        Gw2Ui::BeginInteractions(true);
+        Gw2Ui::SetGw2Font(nullptr, nullptr);
+        Gw2Ui::ReleaseDrawingStorage();
+        if (!RenderResources::Shutdown())
+            APIDefs->Log(LOGL_CRITICAL, "Tyrian Codex", "Renderer thread changed on a single-threaded device. Skipped unsafe GPU release.");
+        ReleaseFonts();
+        g_life.Acknowledge();
+        return;
+    }
+    AddonLifecycle::Callback call(g_life);
+    if (!call)
+        return;
+    if (!g_rendered)
+    {
+        g_input.Reset();
+        Gw2Ui::BeginInteractions(true);
+        g_app->state.mapAssist = {};
+    }
+    g_rendered = false;
+    RenderResources::EndFrame();
+}
+
+static void LoadSession(AddonAPI_t *aApi)
+{
+    if (aApi->WndProc_Register && aApi->WndProc_Deregister)
+    {
+        aApi->WndProc_Register(OnWndProc);
+        g_hooks.window = true;
+    }
     g_app = new App(); // construct all long-lived state for this addon session (deleted in AddonUnload)
     g_app->storyCompletion.Init(&g_app->stories, &g_app->storyStore, &g_app->api, &g_app->state);
     g_app->zoneManager.Init(&g_app->state, &g_app->config, &g_app->zones, &g_app->instances, &g_app->follower, &g_app->gpsArrow, &g_app->farming, &g_app->fishHoles);
@@ -1517,12 +1413,6 @@ static void AddonLoad(AddonAPI_t *aApi)
                        { SetClipboard(s); }, [](const std::string &s)
                        { Notify::Push(Notify::Kind::Travel, s); });
 
-    aApi->GUI_Register(RT_Render, Render);
-
-    // Pre-load the highlight effect textures now; the settings-window chrome + tab icons warm in WarmCaches
-    // (first in-game frame) where kSettingsTabs lives -- both ready before the window is first opened.
-    Fx::Warm();
-
     // Tray icon: a white nav-arrow silhouette (normal ~0.6 alpha, hover full).
     // NOTE: use FRESH texture identifiers, never a reused one. Nexus caches textures by identifier for the
     // whole game session, so GetOrCreateFromFile on an id that already loaded (e.g. an earlier wrench under
@@ -1535,29 +1425,49 @@ static void AddonLoad(AddonAPI_t *aApi)
     ExtractResourceToFile(RESID_TRAY_ICON_HOVER, base + "\\data\\textures\\ui\\tc-icon-hover.png");
     aApi->Textures_GetOrCreateFromFile("TC_TRAY_ARROW_V2", (base + "\\data\\textures\\ui\\tc-icon.png").c_str());
     aApi->Textures_GetOrCreateFromFile("TC_TRAY_ARROW_V2_HOVER", (base + "\\data\\textures\\ui\\tc-icon-hover.png").c_str());
-    if (aApi->WndProc_Register)
-        aApi->WndProc_Register(OnWndProc); // consume Escape while our window is focused
-
-    // Guide-action keybinds: register them from the saved settings (also bindable in Nexus's keybind UI).
-    ApplyKeybinds(*g_app);
-
-    // Tray shortcut: QuickAccess left-clicks require a registered InputBind. This internal bridge is the only
-    // Nexus bind we keep; user-editable hotkeys are handled by Tyrian Codex itself.
+    g_input.Reset();
+    aApi->GUI_Register(RT_PostRender, PostRender);
+    g_hooks.post = true;
+    aApi->GUI_Register(RT_Render, Render);
+    g_hooks.render = true;
+    if (aApi->InputBinds_RegisterWithString && aApi->InputBinds_Deregister)
+    {
+        aApi->InputBinds_RegisterWithString("TC_TOGGLE_PANEL_QA", OnTogglePanel, "(null)");
+        g_hooks.bind = true;
+    }
     aApi->QuickAccess_Add("TC_SHORTCUT", "TC_TRAY_ARROW_V2", "TC_TRAY_ARROW_V2_HOVER", "TC_TOGGLE_PANEL_QA",
                           "Tyrian Codex - left-click hides/shows the guide panel, right-click for the menu");
-    aApi->QuickAccess_AddContextMenu("TC_CTX", "TC_SHORTCUT", RenderQuickAccessMenu);
+    g_hooks.shortcut = true;
+    aApi->QuickAccess_AddContextMenu("TC_CTX", "TC_SHORTCUT", OnTrayMenu);
+    g_hooks.menu = true;
+}
 
-    aApi->Log(LOGL_INFO, "Tyrian Codex", "Loaded.");
+static void AddonUnload();
+
+static void AddonLoad(AddonAPI_t *api)
+{
+    if (!api || !g_life.Start())
+        return;
+    APIDefs = api;
+    try
+    {
+        LoadSession(api);
+        api->Log(LOGL_INFO, "Tyrian Codex", "Loaded.");
+        g_life.Ready();
+    }
+    catch (...)
+    {
+        api->Log(LOGL_CRITICAL, "Tyrian Codex", "Startup failed. Releasing partially initialized session.");
+        g_life.Ready(false);
+        AddonUnload();
+    }
 }
 
 static void AddonUnload()
 {
-    if (!APIDefs)
+    bool loaded = false;
+    if (!g_life.Stop(&loaded))
         return;
-    if (g_app)
-        SessionTracker::Finalize(*g_app); // save the active earnings session before teardown (AccountData still alive)
-    AccountLevels::Shutdown();            // clear the lifetime-level ledger (Init reloads it on re-enable)
-    CharRegistry::Shutdown();             // clear the name->created-id registry (Init reloads it on re-enable)
     const auto unloadStart = std::chrono::steady_clock::now();
     auto logUnload = [&](const char *label)
     {
@@ -1572,71 +1482,42 @@ static void AddonUnload()
     };
 
     logUnload("begin");
-    APIDefs->GUI_Deregister(Render); // deregister render FIRST (hot-reload crash-safety)
-    logUnload("after GUI_Deregister");
-    if (!g_app)
-    {
-        logUnload("no app");
-        APIDefs = nullptr;
-        MumbleLink = nullptr;
-        MumbleIdent = nullptr;
-        NexusLink = nullptr;
-        return;
-    }
+    if (g_hooks.render)
+        APIDefs->GUI_Deregister(Render);
+    if (g_hooks.menu)
+        APIDefs->QuickAccess_RemoveContextMenu("TC_CTX");
+    if (g_hooks.shortcut)
+        APIDefs->QuickAccess_Remove("TC_SHORTCUT");
+    if (g_hooks.bind)
+        APIDefs->InputBinds_Deregister("TC_TOGGLE_PANEL_QA");
+    g_life.Drain();
+    g_input.Reset();
+    logUnload("callbacks drained");
 
-    if (g_app->state.mapAssist.active && APIDefs->Log)
+    // Admission is closed and all users of App have returned. No save on a
+    // partial load. A persistence failure must never strand live DLL workers.
+    const auto persist = [](const char *error, auto save)
     {
-        const MapAssistTarget &ma = g_app->state.mapAssist;
-        char msg[256]{};
-        std::snprintf(msg, sizeof(msg),
-                      "Unload map assist active: attempts=%d wnd=%d send=%d zero=%d/%d status=%s",
-                      ma.panAttempts, ma.wndProcDragAttempts, ma.sendInputDragAttempts,
-                      ma.consecutiveZeroMoveReadbacks, ma.zeroMoveReadbacks,
-                      ma.panStatus.empty() ? "-" : ma.panStatus.c_str());
-        APIDefs->Log(LOGL_INFO, "Tyrian Codex", msg);
-    }
-
-    APIDefs->QuickAccess_RemoveContextMenu("TC_CTX");
-    APIDefs->QuickAccess_Remove("TC_SHORTCUT");
-    if (APIDefs->WndProc_Deregister)
-        APIDefs->WndProc_Deregister(OnWndProc);
-    APIDefs->InputBinds_Deregister("TC_TOGGLE_SETTINGS");
-    APIDefs->InputBinds_Deregister("TC_TOGGLE_PANEL_QA");
-    APIDefs->InputBinds_Deregister("TC_TOGGLE_PANEL");
-    APIDefs->InputBinds_Deregister("TC_TOGGLE_GUIDE");
-    APIDefs->InputBinds_Deregister("TC_MARK_DONE");
-    APIDefs->InputBinds_Deregister("TC_BACK");
-    APIDefs->InputBinds_Deregister("TC_COPY_WP");
-    APIDefs->InputBinds_Deregister("TC_LOADOUT_CYCLE"); // the 4 Loadout keybinds (added with the Loadouts feature)
-    APIDefs->InputBinds_Deregister("TC_LOADOUT_1");
-    APIDefs->InputBinds_Deregister("TC_LOADOUT_2");
-    APIDefs->InputBinds_Deregister("TC_LOADOUT_3");
-    APIDefs->InputBinds_Deregister("TC_ZONE_REANNOUNCE"); // Zone Display reannounce bind (was leaking on unload)
-    APIDefs->InputBinds_Deregister("TC_TOGGLE_MARKERS");
-    APIDefs->InputBinds_Deregister("TC_TOGGLE_TRAIL");
-    logUnload("after Nexus removals");
-
-    // Release our fonts BEFORE unload: Fonts_AddFromFile registered OnFontLoaded (a pointer INTO this DLL) and
-    // a font reference in Nexus's shared atlas. Without releasing, Nexus rebuilds the atlas after we unload and
-    // calls our now-freed callback / dereferences freed memory -> crash in d3d11 (FONT_DEF on the stack).
-    Gw2Ui::SetGw2Font(nullptr, nullptr); // stop drawing with the font we're about to release
-    Wiki::ShutdownQuoteFont();
-    if (APIDefs->Fonts_Release)
-    {
-        for (const App::MenoBake &m : g_app->menoLadder) // release every ladder rung (regular + italic)
+        try
         {
-            char idR[24], idI[24];
-            std::snprintf(idR, sizeof idR, "TC_MENO_%d", (int)m.px);
-            std::snprintf(idI, sizeof idI, "TC_MENO_IT_%d", (int)m.px);
-            APIDefs->Fonts_Release(idR, OnFontLoaded);
-            APIDefs->Fonts_Release(idI, OnFontLoaded);
+            save();
         }
-        APIDefs->Fonts_Release("TC_ZD_BANNER", OnFontLoaded); // Zone Display banner font (96px) -- MUST release or atlas-rebuild crashes
-        APIDefs->Fonts_Release("TC_ZD_KRYTAN", OnFontLoaded); // Zone Display Decode-entrance Krytan font (96px) -- MUST release too
+        catch (...)
+        {
+            APIDefs->Log(LOGL_WARNING, "Tyrian Codex", error);
+        }
+    };
+    if (loaded && g_app)
+    {
+        persist("Could not finalize session on unload.", []
+                { SessionTracker::Finalize(*g_app); });
+        persist("Could not save settings on unload.", []
+                { SaveSettings(*g_app); });
     }
-    logUnload("after fonts");
-
-    g_app->dpiWatcher.Close(); // close the DPI folder-change watches (RAII dtor on delete g_app is the backstop)
+    AccountLevels::Shutdown();
+    CharRegistry::Shutdown();
+    if (g_app)
+        g_app->dpiWatcher.Close(); // close the DPI folder-change watches (RAII dtor on delete g_app is the backstop)
     logUnload("after dpi watcher");
 
     logUnload("before market data shutdown");
@@ -1644,7 +1525,8 @@ static void AddonUnload()
     PriceHistory::Shutdown(); // stop the price-history worker BEFORE WinHTTP closes
     logUnload("after market data shutdown");
     logUnload("before wiki shutdown");
-    g_app->wiki.Shutdown(); // stop wiki page/search/CSS worker BEFORE shared HTTP/image/API teardown
+    if (g_app)
+        g_app->wiki.Shutdown(); // stop wiki page/search/CSS worker BEFORE shared HTTP/image/API teardown
     logUnload("after wiki shutdown");
     logUnload("before data bootstrap shutdown");
     DataBootstrap::Shutdown(); // stop + join the core/assets download workers (Abort unblocks in-flight GET) BEFORE WinHTTP closes
@@ -1652,10 +1534,9 @@ static void AddonUnload()
     logUnload("before image cache shutdown");
     ImageCache::Shutdown(); // stop the cache worker BEFORE WinHTTP is closed below
     logUnload("after image cache shutdown");
-    OwnedTex::ReleaseAll(); // free ALL addon-owned texture VRAM + the device ref (workers now joined)
-    logUnload("after owned-texture release");
     logUnload("before api shutdown");
-    g_app->api.Shutdown(); // stop the API worker thread + close WinHTTP
+    if (g_app)
+        g_app->api.Shutdown(); // stop the API worker thread + close WinHTTP
     logUnload("after api shutdown");
     // Free the big static data caches now (worker stopped above, so no callback can fire into freed state).
     // These live in file-statics, NOT on g_app, so `delete g_app` below would not reclaim them -- without this a
@@ -1673,11 +1554,29 @@ static void AddonUnload()
     TpPrices::Shutdown();
     ShutdownItemsTab();
     logUnload("after data caches shutdown");
-    Fx::Shutdown(); // release the ScrollingHighlight D3D objects (no COM leak on disable/re-enable)
-    logUnload("after fx shutdown");
-    SaveSettings(*g_app); // backstop flush (changes already auto-save on commit)
-    logUnload("after settings save");
-    logUnload("before app delete");
+    // Never release the immediate context from the loader thread. WM_DESTROY
+    // stops Present, in which case process teardown owns remaining GPU objects.
+    const auto renderer = RenderResources::Inspect();
+    char info[160]{};
+    std::snprintf(info, sizeof(info), "worker %lu, renderer %u, generation %u, device flags 0x%x, fonts %zu",
+                  GetCurrentThreadId(), renderer.thread, renderer.generation, renderer.flags, g_hooks.fonts.size());
+    logUnload(info);
+    const bool submitted = renderer.thread && g_life.AwaitRenderCleanup();
+    if (g_hooks.post)
+        APIDefs->GUI_Deregister(PostRender);
+    if (g_hooks.window)
+        APIDefs->WndProc_Deregister(OnWndProc);
+    if (!submitted)
+        ReleaseFonts();
+    logUnload(!renderer.thread ? "no render resources" : submitted ? "post-render callback finished"
+                                                                   : "window destroyed, no further frames");
+    g_hooks = {};
+    g_rendered = false;
+    g_window = nullptr;
+    g_apiKeyApplied.clear();
+    Notify::Init(nullptr);
+    Loadouts::Shutdown();
+    ConfigProfiles::Shutdown();
     delete g_app;
     g_app = nullptr; // member dtors run AFTER all Nexus teardown above (they only free C++ memory)
     logUnload("after app delete");
@@ -1686,6 +1585,7 @@ static void AddonUnload()
     MumbleLink = nullptr;
     MumbleIdent = nullptr;
     NexusLink = nullptr;
+    g_life.Finish();
 }
 
 static AddonDefinition_t s_AddonDef{};

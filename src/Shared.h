@@ -1,14 +1,5 @@
 #pragma once
-// Keep <windows.h> from defining the min/max macros (they break std::min/std::max/std::clamp). CMake
-// also passes -DNOMINMAX, but defining it here before the first <windows.h> include keeps IntelliSense
-// (which doesn't see the CMake flag) and the build in sync.
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <windows.h>
+#include "util/Win32.h"
 #include <cstdint>
 #include "Nexus.h"
 #include "api/mumblelink/Mumble.h"   // the MumbleLink framework: structs + typed UIState/MapType/Mount/scale vocabulary

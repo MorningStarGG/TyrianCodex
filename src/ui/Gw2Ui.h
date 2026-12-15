@@ -384,15 +384,23 @@ namespace Gw2Ui
                      float *ioW = nullptr, float *ioH = nullptr, bool restoreSize = false);
     void EndWindow();
 
-    // Escape-to-close plumbing. A Gw2Ui window can't just read Escape itself: the press must also be CONSUMED
-    // so it doesn't reach the game (Escape menu) or Nexus (closing its own window). So the Nexus WndProc hook
-    // (entry.cpp) consults these: while a Gw2Ui window is focused, WindowEatsEscape() is true and the WndProc
-    // consumes Escape + calls RequestEscapeClose(); BeginWindow actions the close. Call NewFrameEscReset() once
-    // per frame (before any window draws) so the "focused" flag is fresh.
-    void NewFrameEscReset();
-    bool WindowEatsEscape();
-    bool KeybindCaptureActive();
-    void RequestEscapeClose();
+    // Per-frame interaction ownership. Only the renderer touches these IDs.
+    struct Interaction
+    {
+        ImGuiID close = 0, capture = 0;
+        bool typing = false, popup = false;
+    };
+    void BeginInteractions(bool reset);
+    void RequestClose(ImGuiID window);
+    void AssignKey(ImGuiID control, const char *combo);
+    Interaction EndInteractions();
+    void ReleaseDrawingStorage();
+
+    // Pixel-coordinate windows supplied by overlays. Always pair with ImGui::End().
+    bool BeginOverlay(const char *id, ImVec2 pos, ImVec2 size, ImGuiWindowFlags extra = 0);
+    // Inherit a non-interactive root across the whole child tree, including scroll areas.
+    bool BeginChild(const char *id, ImVec2 size, bool border = false, ImGuiWindowFlags flags = 0);
+    bool PointerBlocked(ImVec2 point);
 
     // A GW2 bordered panel: header bar (1032325) + title, a corner-accent flourish (1002144), a subtle dark tint,
     // then a content child inset size: 0 on an axis = fill the available space. Call EndPanel() after the content.
@@ -433,7 +441,11 @@ namespace Gw2Ui
 
     // Equal columns within the available width (or explicit width in pixels). Minimum width and gap use
     // layout units scaled by GlobalScale, independently of text zoom. Fits=false means use a stacked layout.
-    struct ColumnLayout { float width, gap; bool fits; };
+    struct ColumnLayout
+    {
+        float width, gap;
+        bool fits;
+    };
     ColumnLayout MeasureColumns(int count, float minimumWidth, float gap = 8.f, float width = 0.f);
 
     // Shared section content can supply a card or live within a host's frame, keeping the same control IDs.
@@ -441,7 +453,12 @@ namespace Gw2Ui
     // sections inherit the host surface; bg/border apply only to Card. Insets set both the clip boundary and
     // new-line origin, including native controls and nested groups/children. The caller owns exterior spacing.
     // BeginSection/EndSection must be paired.
-    enum class SectionPresentation { Card, Inline, InlineAccent };
+    enum class SectionPresentation
+    {
+        Card,
+        Inline,
+        InlineAccent
+    };
     void BeginSection(const char *id, SectionPresentation presentation = SectionPresentation::Card,
                       ImU32 accent = 0, ImU32 bg = 0, ImU32 border = 0, float width = 0.f);
     void EndSection();
@@ -612,8 +629,8 @@ namespace Gw2Ui
     bool SearchBox(const char *id, char *buf, size_t bufSize, float width, const char *hint = "Search...", float fontSize = 0.f);
     // Full-width search above optional filter/actions. Owns the breathing room between search,
     // controls and list; record-specific controls use the same toolbar on every surface.
-    bool SearchToolbar(const char* id, char* buf, size_t bufSize, const char* hint = "Search...",
-                       const std::function<void()>& drawControls = {}, float width = 0.f);
+    bool SearchToolbar(const char *id, char *buf, size_t bufSize, const char *hint = "Search...",
+                       const std::function<void()> &drawControls = {}, float width = 0.f);
 
     // GW2 Dropdown: the input-box box + dd-arrow chevron + selected text, and a popup list with
     // solid-black background, a dark-brown (45,37,25) fill on the hovered row, and
@@ -735,8 +752,8 @@ namespace Gw2Ui
     // Plain text tables with automatic columns and variable-height wrapped rows. The framework owns
     // inner/outer cell padding, header/row colors, text measurement and scaling. Unlike DataTable, these
     // do not expose row actions, sorting or persisted column widths. Call EndTextTable only if Begin succeeds.
-    bool BeginTextTable(const char *id, const std::vector<std::string>& headers, float fontSize = 18.f, float width = 0.f);
-    void TextTableRow(const std::vector<std::string>& cells);
+    bool BeginTextTable(const char *id, const std::vector<std::string> &headers, float fontSize = 18.f, float width = 0.f);
+    void TextTableRow(const std::vector<std::string> &cells);
     void EndTextTable();
 
     // Return the top-left for a right-aligned row element. If itemHeight > 0 it is vertically centered in row.
@@ -778,7 +795,12 @@ namespace Gw2Ui
     // Checklist chrome and behavior are independent of the records being tracked.
     // Callers own completion, travel, icons and tooltips; this component owns the
     // hierarchy, expansion, search/filter visibility, checkbox hits and counts.
-    enum class ChecklistFilter { All, Unmarked, Marked };
+    enum class ChecklistFilter
+    {
+        All,
+        Unmarked,
+        Marked
+    };
     struct ChecklistNode
     {
         std::string Id, Label, ItemId, Context, SearchText;
@@ -797,26 +819,30 @@ namespace Gw2Ui
     };
     struct ChecklistCallbacks
     {
-        std::function<void(const ChecklistNode&, int depth, int rowIndex)> DrawLeaf;
-        std::function<void(const ChecklistNode&, bool marked)> MarkGroup;
-        std::function<void(const ChecklistNode&)> HoverGroup;
+        std::function<void(const ChecklistNode &, int depth, int rowIndex)> DrawLeaf;
+        std::function<void(const ChecklistNode &, bool marked)> MarkGroup;
+        std::function<void(const ChecklistNode &)> HoverGroup;
         bool CanMark = true;
     };
-    enum class ChecklistDetailStyle { Text, Pill };
+    enum class ChecklistDetailStyle
+    {
+        Text,
+        Pill
+    };
     struct ChecklistItemSpec
     {
-        const char* Id = "";
-        const char* Label = "";
-        const char* Detail = "";
-        const char* Subtitle = "";
+        const char *Id = "";
+        const char *Label = "";
+        const char *Detail = "";
+        const char *Subtitle = "";
         float FontSize = 20.f, SubtitleFontSize = 16.f, DetailFontSize = 18.f;
         // Pills reserve their measured width and move below the label when the row is narrow.
         ChecklistDetailStyle DetailStyle = ChecklistDetailStyle::Text;
         ImU32 DetailBorder = kPillBorder;
         bool Marked = false, Selected = false, CanMark = true;
-        const char* DisabledTip = "Enter the game on a character to mark events";
+        const char *DisabledTip = "Enter the game on a character to mark events";
         ImU32 Color = IM_COL32(255, 255, 255, 255);
-        std::function<void(ImDrawList*, ImVec2 center, float size)> DrawIcon;
+        std::function<void(ImDrawList *, ImVec2 center, float size)> DrawIcon;
         float TrailingWidth = 0.f;
     };
     struct ChecklistItemResult
@@ -824,14 +850,14 @@ namespace Gw2Ui
         TreeRowResult Row;
         bool CheckboxClicked = false, BodyClicked = false;
     };
-    bool MatchesTextFilter(const std::string& text, const char* search);
-    void UpdateChecklist(std::vector<ChecklistNode>& roots, const ChecklistState& state,
-                         const std::function<bool(const std::string&)>& marked);
-    void VisitChecklistItems(const ChecklistNode& node, const std::function<void(const ChecklistNode&)>& visit);
-    bool ExpandChecklistTo(std::vector<ChecklistNode>& roots, ChecklistState& state, const std::string& id);
-    int DrawChecklist(const std::vector<ChecklistNode>& roots, ChecklistState& state, const ChecklistCallbacks& callbacks);
-    ChecklistItemResult ChecklistItem(const ChecklistItemSpec& spec, int depth, int rowIndex);
-    bool ShowCompletedChip(const char* id, bool& show, ImVec2 size, const char* tooltip);
+    bool MatchesTextFilter(const std::string &text, const char *search);
+    void UpdateChecklist(std::vector<ChecklistNode> &roots, const ChecklistState &state,
+                         const std::function<bool(const std::string &)> &marked);
+    void VisitChecklistItems(const ChecklistNode &node, const std::function<void(const ChecklistNode &)> &visit);
+    bool ExpandChecklistTo(std::vector<ChecklistNode> &roots, ChecklistState &state, const std::string &id);
+    int DrawChecklist(const std::vector<ChecklistNode> &roots, ChecklistState &state, const ChecklistCallbacks &callbacks);
+    ChecklistItemResult ChecklistItem(const ChecklistItemSpec &spec, int depth, int rowIndex);
+    bool ShowCompletedChip(const char *id, bool &show, ImVec2 size, const char *tooltip);
 
     // Pre-load a bundled (local-first) gw2dat UI asset by id at addon start, so the window's tab icons
     // and chrome are ready before its first open instead of popping in after a CDN fetch.

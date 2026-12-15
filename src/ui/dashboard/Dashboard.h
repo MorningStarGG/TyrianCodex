@@ -11,12 +11,13 @@ class App;
 // -----------------------------------------------------------------------------------------------------
 namespace Dashboard
 {
-    void RegisterConfig();                 // register dashLayout with ConfigProfiles (call ONCE, before ConfigProfiles::Init)
-    void Render(App& app);                 // handle + slide-out panel (end of Render)
-    void Toggle();                         // open/close the panel (tray / keybind entry point)
-    bool IsOpen();                         // panel open or animating (AccountData gates its TTL refresh on this)
-    bool HasVisibleWvwWidget(App& app);    // a WvW widget on a visible dashboard -> gates AccountData::TickWvw
+    void ResetInteraction();
+    void RegisterConfig();              // register dashLayout with ConfigProfiles (call ONCE, before ConfigProfiles::Init)
+    void Render(App &app);              // handle + slide-out panel (end of Render)
+    void Toggle();                      // open/close the panel (tray / keybind entry point)
+    bool IsOpen();                      // panel open or animating (AccountData gates its TTL refresh on this)
+    bool HasVisibleWvwWidget(App &app); // a WvW widget on a visible dashboard -> gates AccountData::TickWvw
 
-    void DrawWidgetSettings(App& app);     // the SEC_DASHBOARD per-widget show/half list (Options tab)
-    void DrawProfileSettings(App& app);    // the SEC_DASHBOARD profile bar (ConfigProfiles Owner::Dash)
+    void DrawWidgetSettings(App &app);  // the SEC_DASHBOARD per-widget show/half list (Options tab)
+    void DrawProfileSettings(App &app); // the SEC_DASHBOARD profile bar (ConfigProfiles Owner::Dash)
 }

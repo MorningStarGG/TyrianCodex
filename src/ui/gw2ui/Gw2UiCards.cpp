@@ -105,7 +105,7 @@ bool Gw2Ui::BeginPanel(const char *idAndTitle, float width, float height, const 
     const ImVec2 cTL(a.x + PAD + 2.f, a.y + topOff);
     const ImVec2 cBR(b.x - PAD, b.y - PADV);
     ImGui::SetCursorScreenPos(cTL);
-    ImGui::BeginChild(idAndTitle, ImVec2(cBR.x - cTL.x, cBR.y - cTL.y), false, ImGuiWindowFlags_NoBackground);
+    Gw2Ui::BeginChild(idAndTitle, ImVec2(cBR.x - cTL.x, cBR.y - cTL.y), false, ImGuiWindowFlags_NoBackground);
     if (titled)
         ImGui::Dummy(ImVec2(0.f, 6.f)); // breathing room under the header before the first content row
     return true;
@@ -120,7 +120,7 @@ namespace
 {
     struct ContentBounds
     {
-        ImGuiWindow* window;
+        ImGuiWindow *window;
         float workRight, contentRight;
     };
     std::vector<ContentBounds> s_contentBounds;
@@ -128,7 +128,7 @@ namespace
 
 void Gw2Ui::PushContentWidth(float width)
 {
-    ImGuiWindow* window = ImGui::GetCurrentWindow();
+    ImGuiWindow *window = ImGui::GetCurrentWindow();
     const float right = ImGui::GetCursorScreenPos().x + std::max(1.f, width);
     s_contentBounds.push_back({window, window->WorkRect.Max.x, window->ContentRegionRect.Max.x});
     // ImGui 1.80 reads ContentRegionRect normally and WorkRect inside columns/tables. Restrict both so
@@ -150,9 +150,9 @@ void Gw2Ui::PopContentWidth()
     s_contentBounds.pop_back();
 }
 
-bool Gw2Ui::BeginScrollArea(const char* id, float height, float width, ImGuiWindowFlags flags)
+bool Gw2Ui::BeginScrollArea(const char *id, float height, float width, ImGuiWindowFlags flags)
 {
-    return ImGui::BeginChild(id, ImVec2(ContentWidth(width), height), false, flags | ImGuiWindowFlags_NoBackground);
+    return Gw2Ui::BeginChild(id, ImVec2(ContentWidth(width), height), false, flags | ImGuiWindowFlags_NoBackground);
 }
 
 void Gw2Ui::EndScrollArea() { ImGui::EndChild(); }
@@ -174,20 +174,20 @@ namespace
         ImVec2 p;
         float w;
         ImU32 bg, border, accent;
-        ImDrawList *dl = nullptr;   // the list this card split -- EndCard must merge THAT one
-        int depth = 0;              // index into s_cardSplitters
-        ImGuiWindow* window = nullptr;
+        ImDrawList *dl = nullptr; // the list this card split -- EndCard must merge THAT one
+        int depth = 0;            // index into s_cardSplitters
+        ImGuiWindow *window = nullptr;
         float scale = 1.f, padding = 0.f, innerWidth = 0.f;
     };
     static std::vector<GwCard> s_cardStack;
     // Pooled + reused across frames (no per-frame allocation). unique_ptr so growing the pool never relocates a
     // splitter that is mid-split; real nesting depth is 2-3, so this stays tiny.
     static std::vector<std::unique_ptr<ImDrawListSplitter>> s_cardSplitters;
-    static unsigned s_cardsOpened = 0;   // monotonic; see Gw2Ui::CardsOpened
+    static unsigned s_cardsOpened = 0; // monotonic; see Gw2Ui::CardsOpened
     struct GwSection
     {
         Gw2Ui::SectionPresentation presentation;
-        ImGuiWindow* window;
+        ImGuiWindow *window;
         ImVec2 p;
         float width, scale;
         ImU32 accent;
@@ -195,9 +195,10 @@ namespace
     static std::vector<GwSection> s_sections;
 
     // Shared accent geometry for a framed card and an unframed section inside a host card.
-    void PaintAccent(ImDrawList* dl, ImVec2 p, float height, ImU32 accent, float scale)
+    void PaintAccent(ImDrawList *dl, ImVec2 p, float height, ImU32 accent, float scale)
     {
-        if (!accent || height <= 0.f) return;
+        if (!accent || height <= 0.f)
+            return;
         const ImU32 soft = (accent & 0x00FFFFFFu) | ((ImU32)90u << 24);
         if (height > 4.f * scale)
             dl->AddRectFilled(ImVec2(p.x, p.y + 2.f * scale),
@@ -206,6 +207,12 @@ namespace
         dl->AddLine(ImVec2(p.x + 6.f * scale, p.y), ImVec2(p.x + 6.f * scale, p.y + height),
                     StyleColor(soft), scale);
     }
+}
+
+void Gw2Ui::ReleaseDrawingStorage()
+{
+    IM_ASSERT(s_cardStack.empty() && s_sections.empty() && s_contentBounds.empty());
+    s_cardSplitters.clear();
 }
 
 unsigned Gw2Ui::CardsOpened() { return s_cardsOpened; }
@@ -299,7 +306,8 @@ Gw2Ui::ColumnLayout Gw2Ui::MeasureColumns(int count, float minimumWidth, float g
 
 void Gw2Ui::SameLineRightCluster(float clusterW, float gap)
 {
-    const auto rightEdge = [] { return ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x; };
+    const auto rightEdge = []
+    { return ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x; };
     ImGui::SameLine(0.f, gap);
     float right = rightEdge();
     if (right - ImGui::GetCursorScreenPos().x < clusterW)
@@ -311,8 +319,8 @@ void Gw2Ui::SameLineRightCluster(float clusterW, float gap)
     ImGui::SetCursorScreenPos(ImVec2(std::max(cursor.x, right - clusterW), cursor.y));
 }
 
-void Gw2Ui::BeginSection(const char* id, SectionPresentation presentation, ImU32 accent, ImU32 bg, ImU32 border,
-                        float requestedWidth)
+void Gw2Ui::BeginSection(const char *id, SectionPresentation presentation, ImU32 accent, ImU32 bg, ImU32 border,
+                         float requestedWidth)
 {
     const ImVec2 p = ImGui::GetCursorScreenPos();
     const float width = ContentWidth(requestedWidth), scale = TextScale();
