@@ -9,12 +9,17 @@ namespace Wiki
     {
         std::string text;
         std::string href;
+        std::string iconUrl;
+        std::string quantity;  // amount or discipline level, grouped with its original icon/link
+        bool amountFirst = false;
+        std::string DisplayText() const;
     };
 
     struct NativeRailRow
     {
         std::string label;
         std::vector<NativeRailItem> values;
+        std::string disclosure; // matched MediaWiki toggle and list id, empty for ordinary fields
     };
 
     // A region/area "statistics" entry: a completion count + the wiki map icon next to it
@@ -43,9 +48,9 @@ namespace Wiki
         std::vector<NativeRailStat> stats;    // region/area completion stats
         std::vector<NativeRailImage> images;  // area map + screenshot(s)
         int apiId = 0;
-        bool isItem = false;           // the infobox is an ITEM infobox (class "infobox item") -> apiId is an item id.
-                                       // For area/zone/strike/instance infoboxes apiId is a MAP id, NOT an item id.
+        bool isItem = false;   // only a verified item id may be used for catalog enrichment
     };
 
+    std::string RailLabelKey(std::string label);
     NativeRail BuildNativeRail(const std::string& railHtml, const std::string& fallbackTitle);
 }

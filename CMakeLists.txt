@@ -82,6 +82,26 @@ set(LITEHTML_BUILD_TESTING OFF CACHE BOOL "" FORCE)
 set(EXTERNAL_GUMBO OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(litehtml)
 
+if(TC_BUILD_TESTS)
+    add_executable(tc_wiki_test tests/wiki_ui_test.cpp src/ui/wiki/WikiContainer.cpp
+        src/ui/wiki/WikiStyleAdapter.cpp src/ui/wiki/WikiHtmlSanitizer.cpp src/ui/wiki/WikiNativeRail.cpp
+        src/ui/gw2ui/Gw2UiInternal.cpp src/ui/gw2ui/Gw2UiText.cpp)
+    target_include_directories(tc_wiki_test PRIVATE src ${nexus_api_SOURCE_DIR})
+    target_compile_definitions(tc_wiki_test PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+    target_link_libraries(tc_wiki_test PRIVATE tc_test_imgui litehtml nlohmann_json::nlohmann_json)
+    if(MSVC)
+        target_compile_options(tc_wiki_test PRIVATE /Gy)
+        target_link_options(tc_wiki_test PRIVATE /OPT:REF)
+    endif()
+    add_test(NAME wiki_zoom_contrast COMMAND tc_wiki_test "${CMAKE_CURRENT_SOURCE_DIR}/data/fonts/menomonia.ttf")
+
+    add_executable(tc_wiki_navigation_test tests/wiki_navigation_test.cpp src/app/wiki/WikiService.cpp src/util/Json.cpp)
+    target_include_directories(tc_wiki_navigation_test PRIVATE src)
+    target_compile_definitions(tc_wiki_navigation_test PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+    target_link_libraries(tc_wiki_navigation_test PRIVATE nlohmann_json::nlohmann_json)
+    add_test(NAME wiki_navigation COMMAND tc_wiki_navigation_test)
+endif()
+
 set(SOURCES
     src/entry.cpp
     src/app/InputRouter.cpp
@@ -310,7 +330,7 @@ if(TC_BUILD_TESTS)
     add_executable(tc_host_test tests/addon_host_test.cpp)
     add_dependencies(tc_host_test TyrianCodex)
     target_include_directories(tc_host_test PRIVATE src ${nexus_api_SOURCE_DIR})
-    target_link_libraries(tc_host_test PRIVATE tc_test_imgui)
+    target_link_libraries(tc_host_test PRIVATE tc_test_imgui nlohmann_json::nlohmann_json)
     add_test(NAME addon_host_lifecycle COMMAND tc_host_test $<TARGET_FILE:TyrianCodex>)
     set_tests_properties(addon_host_lifecycle PROPERTIES TIMEOUT 90)
 endif()

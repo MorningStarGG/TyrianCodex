@@ -145,6 +145,30 @@ Tyrian Codex is not just one window. Most features can be used via multiple over
 
 Each surface has its own placement, visibility, scale, behavior, and layout settings.
 
+### UI size and wiki zoom
+
+Use **Options -> General -> Global UI scale** to size the addon from 60% to 200% in 5% steps. The wiki follows it by default. For smaller controls and larger articles, try 75% globally and click the percentage in the wiki toolbar to set the article to 100%.
+
+Use **−** or **+** for independent zoom starting at the displayed percentage. Zoom affects the article, images, tables, infobox and Contents. The search box, tabs and toolbar keep the global size. When **⇄** is lit, the article follows changes to the global scale. Turn it off to return to your saved wiki zoom. The first time you turn it off, the current scale is kept. These controls are also available under **Options -> Wiki**.
+
+In the wiki sidebar, **Show** beside **Collections** expands the list of linked achievements. Click a game link to copy it. Paste a wiki article URL with a section into the search box and click **Go** to jump there. Use the arrows beside the tabs to reach tabs that don't fit. If a request fails, **Retry** keeps your current article open while it loads.
+
+### Dashboard height
+
+The Dashboard fits its widgets by default, up to 80% of the screen height. Drag a corner sideways to adjust width, vertically to set a manual height, or diagonally for both. Double-click a grip or enable **Automatic height** under **Options -> Dashboard** to fit the content again. Unlock the Dashboard to use the grips. The height mode and manual height are saved with the Dashboard profile.
+
+### Info Panel mouse input
+
+Choose a mode for each bar in **Options -> Info Panel**. Background opacity does not change where clicks go.
+
+| Mode | Data text and icons | Empty space |
+| --- | --- | --- |
+| Standard (default) | Actions, tooltips and right-click menus | Right-click for the bar menu |
+| Click through gaps | Actions, tooltips and right-click menus | Click, drag, right-click and scroll through the bar |
+| Full click-through | All input passes through | All input passes through |
+
+**Hold for full interaction** temporarily restores Standard behavior on the profile's bars. Hold Alt by default, choose Ctrl or Shift, or select Disabled. You can always edit a bar from Options.
+
 ## Profiles, Loadouts, And Keybinds
 
 The Options tab is searchable and grouped by feature:

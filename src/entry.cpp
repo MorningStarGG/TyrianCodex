@@ -1034,7 +1034,7 @@ static void Render()
         // (g_mapProj) -- otherwise a target placed while moving/turning lands a frame stale, a few px off from
         // GW2's own marker, and then one click can clear only one of the two.
         g_app->mapRenderer.Draw(g_app->config, g_app->state, g_app->travel, g_app->follower, g_app->progress, g_app->dpiWatcher.State());
-        g_app->mapRenderer.HandleClick(g_app->config, g_app->state, g_app->travel); // user clicks take priority
+        g_app->mapRenderer.HandleClick(g_app->config, g_app->state, g_app->travel, InfoPanel::OverridesPointer(g_app->config)); // user clicks take priority
         g_app->mapRenderer.UpdateAssist(g_app->config, g_app->state, g_app->progress);
 
         // The steps panel only makes sense during active gameplay on a real map -- NOT on the character-select

@@ -658,16 +658,26 @@ void Render::DrawGlyph(ImDrawList* dl, ImVec2 center, float size, Glyph glyph, I
                                   ImVec2(center.x, center.y + a), color);
             break;
         }
-        case Glyph::ResizeGrip:   // 3 parallel diagonal hatches clustered toward the bottom-right corner (mirrorX -> left)
+        case Glyph::Sync:
         {
-            const float L = at.x, R = at.x + sz, B = at.y + sz;
-            for (int i = 0; i < 3; ++i)
+            const float stroke = std::max(1.f, sz * 0.09f);
+            for (float sign : {1.f, -1.f})
             {
-                const float o = 3.f + i * 4.f;
-                ImVec2 a(L + o, B - 2.f), b(R - 2.f, at.y + o);   // lower-left -> upper-right
-                if (style.mirrorX) { a.x = 2.f * center.x - a.x; b.x = 2.f * center.x - b.x; }
-                dl->AddLine(a, b, color, 1.4f);
+                const float d = sz * sign, y = center.y - 0.16f * d;
+                const ImVec2 tip(center.x + 0.42f * d, y);
+                dl->AddLine(ImVec2(center.x - 0.42f * d, y), tip, color, stroke);
+                dl->AddLine(tip, ImVec2(tip.x - 0.22f * d, y - 0.21f * d), color, stroke);
+                dl->AddLine(tip, ImVec2(tip.x - 0.22f * d, y + 0.21f * d), color, stroke);
             }
+            break;
+        }
+        case Glyph::ResizeGrip:
+        {
+            const float dx = style.mirrorX ? -sz : sz, dy = style.mirrorY ? -sz : sz;
+            const ImVec2 corner(center.x + 0.4f * dx, center.y + 0.4f * dy);
+            for (int i = 1; i <= 3; ++i)
+                dl->AddLine(ImVec2(corner.x - dx * i * 0.25f, corner.y),
+                            ImVec2(corner.x, corner.y - dy * i * 0.25f), color, std::max(1.f, sz * 0.09f));
             break;
         }
         case Glyph::ExternalLink:   // a window frame (lower-left) + an arrow leaving toward the top-right

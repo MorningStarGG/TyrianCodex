@@ -25141,7 +25141,7 @@
       "wiki": "Ominous Fortress Ruins—Right (Handiwork)",
       "handiwork": 150,
       "recipeId": 15191,
-      "sheet": "Recipe: Ominous Fortress Ruins-Right",
+      "sheet": "Recipe: Ominous Fortress Ruins-Right;Homestead Recipe Book: Halloween, Volume 11",
       "recipe": [
         {
           "count": 10,
@@ -25217,7 +25217,7 @@
       "wiki": "Ominous Fortress Ruins—Left (Handiwork)",
       "handiwork": 225,
       "recipeId": 15187,
-      "sheet": "Recipe: Ominous Fortress Ruins-Left",
+      "sheet": "Recipe: Ominous Fortress Ruins-Left;Homestead Recipe Book: Halloween, Volume 11",
       "recipe": [
         {
           "count": 10,
@@ -25269,7 +25269,7 @@
       "wiki": "Ominous Fortress Buttress (Handiwork)",
       "handiwork": 225,
       "recipeId": 15177,
-      "sheet": "Recipe: Ominous Fortress Buttress",
+      "sheet": "Recipe: Ominous Fortress Buttress;Homestead Recipe Book: Halloween, Volume 11",
       "recipe": [
         {
           "count": 10,
@@ -25321,7 +25321,7 @@
       "wiki": "Festive Fall Tent (Handiwork)",
       "handiwork": 150,
       "recipeId": 15184,
-      "sheet": "Recipe: Festive Fall Tent",
+      "sheet": "Recipe: Festive Fall Tent;Homestead Recipe Book: Halloween, Volume 11",
       "recipe": [
         {
           "count": 20,
@@ -27939,7 +27939,7 @@
       "wiki": "Gift Levitator (Handiwork)",
       "handiwork": 225,
       "recipeId": 15435,
-      "sheet": "Recipe: Gift Levitator",
+      "sheet": "Homestead Recipe Book: Wintersday, Volume 11;Recipe: Gift Levitator",
       "recipe": [
         {
           "count": 5,
@@ -27968,7 +27968,7 @@
       "wiki": "Light-Blue Wintersday Gift (Handiwork)",
       "handiwork": 225,
       "recipeId": 15424,
-      "sheet": "Recipe: Light-Blue Wintersday Gift",
+      "sheet": "Homestead Recipe Book: Wintersday, Volume 11;Recipe: Light-Blue Wintersday Gift",
       "recipe": [
         {
           "count": 5,
@@ -28093,7 +28093,7 @@
       "wiki": "Gift Barrel (Handiwork)",
       "handiwork": 225,
       "recipeId": 15420,
-      "sheet": "Recipe: Gift Barrel",
+      "sheet": "Homestead Recipe Book: Wintersday, Volume 11;Recipe: Gift Barrel",
       "recipe": [
         {
           "count": 5,
@@ -28170,7 +28170,7 @@
       "wiki": "Jorms Plush (Handiwork)",
       "handiwork": 400,
       "recipeId": 15421,
-      "sheet": "Recipe: Jorms Plush",
+      "sheet": "Homestead Recipe Book: Wintersday, Volume 11;Recipe: Jorms Plush",
       "recipe": [
         {
           "count": 10,
@@ -31711,6 +31711,1397 @@
           "name": "Elder Wood Plank"
         }
       ]
+    },
+    "1251": {
+      "name": "Autumn Garden Leaf Pile",
+      "desc": "Crafted with Homesteading Mastery.",
+      "icon": "https://render.guildwars2.com/file/C6CF62C8CCA3A17BF6089EE84B2158FCE3A304D2/3826885.png",
+      "categories": [
+        27
+      ],
+      "max": 250,
+      "source": "Homesteading (Handiwork)",
+      "wiki": "Autumn Garden Leaf Pile",
+      "recipeId": 15782,
+      "sheet": "Black Lion Autumn Garden Leaf Pile Recipe",
+      "recipe": [
+        {
+          "count": 10,
+          "name": "Refined Homestead Fiber"
+        },
+        {
+          "count": 10,
+          "name": "Refined Homestead Wood"
+        }
+      ],
+      "premium": true
+    },
+    "1252": {
+      "name": "Autumn Garden Cornstalk",
+      "desc": "Crafted with Homesteading Mastery.",
+      "icon": "https://render.guildwars2.com/file/BC7326780B7F16B7AB3FDF4019AED5A5E1050592/3826877.png",
+      "categories": [
+        27
+      ],
+      "max": 250,
+      "source": "Homesteading (Handiwork)",
+      "wiki": "Autumn Garden Cornstalk",
+      "recipeId": 15793,
+      "sheet": "Black Lion Autumn Garden Cornstalk Recipe",
+      "recipe": [
+        {
+          "count": 10,
+          "name": "Refined Homestead Fiber"
+        },
+        {
+          "count": 10,
+          "name": "Refined Homestead Wood"
+        }
+      ],
+      "premium": true
+    },
+    "1253": {
+      "name": "Autumn Garden Fence",
+      "desc": "Crafted with Homesteading Mastery.",
+      "icon": "https://render.guildwars2.com/file/3F435F73807E59374316CCBB535A3BE30DF823B7/3826879.png",
+      "categories": [
+        27
+      ],
+      "max": 250,
+      "source": "Homesteading (Handiwork)",
+      "wiki": "Autumn Garden Fence",
+      "recipeId": 15778,
+      "sheet": "Black Lion Autumn Garden Fence Recipe",
+      "recipe": [
+        {
+          "count": 10,
+          "name": "Refined Homestead Fiber"
+        },
+        {
+          "count": 10,
+          "name": "Refined Homestead Wood"
+        }
+      ],
+      "premium": true
+    },
+    "1254": {
+      "name": "Plush Zhaia",
+      "desc": "Crafted by scribes.",
+      "icon": "https://render.guildwars2.com/file/63116DAAC59AFA78F41D66EB592F51D133B8CF2A/3695501.png",
+      "categories": [
+        25
+      ],
+      "max": 250,
+      "source": "Scribe crafting",
+      "wiki": "Plush Zhaia (Handiwork)",
+      "handiwork": 400,
+      "recipeId": 15789,
+      "sheet": "Recipe: Plush Zhaia",
+      "recipe": [
+        {
+          "count": 35,
+          "name": "Refined Homestead Fiber"
+        },
+        {
+          "count": 10,
+          "name": "Pile of Vile Essence"
+        },
+        {
+          "count": 1,
+          "name": "Candy Corn Cob"
+        }
+      ]
+    },
+    "1255": {
+      "name": "Autumn Garden Tree Stump",
+      "desc": "Crafted with Homesteading Mastery.",
+      "icon": "https://render.guildwars2.com/file/2E303558C7221FB316620C42FF0E3B16C3C038EF/3826882.png",
+      "categories": [
+        27
+      ],
+      "max": 250,
+      "source": "Homesteading (Handiwork)",
+      "wiki": "Autumn Garden Tree Stump",
+      "recipeId": 15777,
+      "sheet": "Black Lion Autumn Garden Tree Stump Recipe",
+      "recipe": [
+        {
+          "count": 10,
+          "name": "Refined Homestead Fiber"
+        },
+        {
+          "count": 10,
+          "name": "Refined Homestead Wood"
+        }
+      ],
+      "premium": true
+    },
+    "1256": {
+      "name": "Stone Pillar",
+      "desc": "Crafted with Homesteading Mastery.",
+      "icon": "https://render.guildwars2.com/file/5CB8107BEF03CADD18E15AEDC5589E2530B47F12/3826888.png",
+      "categories": [
+        8,
+        20
+      ],
+      "max": 250,
+      "source": "Homesteading (Handiwork)",
+      "wiki": "Stone Pillar (Handiwork)",
+      "handiwork": 1,
+      "recipeId": 15794,
+      "recipe": [
+        {
+          "count": 15,
+          "name": "Refined Homestead Metal"
+        },
+        {
+          "count": 5,
+          "name": "Brick of Clay"
+        },
+        {
+          "count": 2,
+          "name": "Pile of Shimmering Dust"
+        }
+      ]
+    },
+    "1257": {
+      "name": "Autumn Garden Gate",
+      "desc": "Crafted with Homesteading Mastery.",
+      "icon": "https://render.guildwars2.com/file/639E9D7DA197BA38F6EF0FC20847C64A03635D69/3826880.png",
+      "categories": [
+        27
+      ],
+      "max": 250,
+      "source": "Homesteading (Handiwork)",
+      "wiki": "Autumn Garden Gate",
+      "recipeId": 15792,
+      "sheet": "Black Lion Autumn Garden Gate Recipe",
+      "recipe": [
+        {
+          "count": 10,
+          "name": "Refined Homestead Fiber"
+        },
+        {
+          "count": 10,
+          "name": "Refined Homestead Wood"
+        }
+      ],
+      "premium": true
+    },
+    "1258": {
+      "name": "Autumn Garden Falling Leaves",
+      "desc": "Crafted with Homesteading Mastery.",
+      "icon": "https://render.guildwars2.com/file/201737A4289A09C360484EFE083CE8774FAE3E6E/3826881.png",
+      "categories": [
+        27
+      ],
+      "max": 250,
+      "source": "Homesteading (Handiwork)",
+      "wiki": "Autumn Garden Falling Leaves",
+      "recipeId": 15770,
+      "sheet": "Black Lion Autumn Garden Falling Leaves Recipe",
+      "recipe": [
+        {
+          "count": 10,
+          "name": "Refined Homestead Fiber"
+        },
+        {
+          "count": 10,
+          "name": "Refined Homestead Wood"
+        }
+      ],
+      "premium": true
+    },
+    "1259": {
+      "name": "Foreboding Raven Roost",
+      "desc": "Crafted by scribes.",
+      "icon": "https://render.guildwars2.com/file/0D3421F9CD917D2573D21290BB3F0FFF93040648/3826891.png",
+      "categories": [
+        25
+      ],
+      "max": 250,
+      "source": "Scribe crafting",
+      "wiki": "Foreboding Raven Roost (Handiwork)",
+      "handiwork": 150,
+      "recipeId": 15784,
+      "sheet": "Recipe: Foreboding Raven Roost",
+      "recipe": [
+        {
+          "count": 10,
+          "name": "Refined Homestead Wood"
+        },
+        {
+          "count": 1,
+          "name": "Tyria's Best Nougat Center"
+        },
+        {
+          "count": 50,
+          "name": "Piece of Candy Corn"
+        }
+      ]
+    },
+    "1260": {
+      "name": "Foreboding Raven Tree",
+      "desc": "Crafted by scribes.",
+      "icon": "https://render.guildwars2.com/file/AE04A86813594409153071E10300B5F8253D4093/3826892.png",
+      "categories": [
+        25
+      ],
+      "max": 250,
+      "source": "Scribe crafting",
+      "wiki": "Foreboding Raven Tree (Handiwork)",
+      "handiwork": 225,
+      "recipeId": 15787,
+      "sheet": "Recipe: Foreboding Raven Tree",
+      "recipe": [
+        {
+          "count": 20,
+          "name": "Refined Homestead Wood"
+        },
+        {
+          "count": 1,
+          "name": "Tyria's Best Nougat Center"
+        },
+        {
+          "count": 50,
+          "name": "Piece of Candy Corn"
+        }
+      ]
+    },
+    "1261": {
+      "name": "Seer Chain",
+      "desc": "Crafted with Homesteading Mastery.",
+      "icon": "https://render.guildwars2.com/file/446D154BEE233395EDBC3C0A9E4101F9BA55D955/3826889.png",
+      "categories": [
+        1,
+        20
+      ],
+      "max": 250,
+      "source": "Homesteading (Handiwork)",
+      "wiki": "Seer Chain (Handiwork)",
+      "handiwork": 1,
+      "recipeId": 15780,
+      "recipe": [
+        {
+          "count": 45,
+          "name": "Refined Homestead Metal"
+        },
+        {
+          "count": 25,
+          "name": "Gold Ingot"
+        },
+        {
+          "count": 5,
+          "name": "Shadowstone Fragment"
+        }
+      ]
+    },
+    "1262": {
+      "name": "Autumn Garden Hanging Lantern",
+      "desc": "Crafted with Homesteading Mastery.",
+      "icon": "https://render.guildwars2.com/file/3DB5097DD4D75E429EB9800D951B0EC83E6FA33A/3826878.png",
+      "categories": [
+        27
+      ],
+      "max": 250,
+      "source": "Homesteading (Handiwork)",
+      "wiki": "Autumn Garden Hanging Lantern",
+      "recipeId": 15788,
+      "sheet": "Black Lion Autumn Garden Hanging Lantern Recipe",
+      "recipe": [
+        {
+          "count": 10,
+          "name": "Refined Homestead Fiber"
+        },
+        {
+          "count": 10,
+          "name": "Refined Homestead Wood"
+        }
+      ],
+      "premium": true
+    },
+    "1263": {
+      "name": "Stone Formation",
+      "desc": "Crafted with Homesteading Mastery.",
+      "icon": "https://render.guildwars2.com/file/239ECD0F79A266DE221020E706D33264C37364B0/3826887.png",
+      "categories": [
+        8,
+        20
+      ],
+      "max": 250,
+      "source": "Homesteading (Handiwork)",
+      "wiki": "Stone Formation (Handiwork)",
+      "handiwork": 1,
+      "recipeId": 15781,
+      "recipe": [
+        {
+          "count": 15,
+          "name": "Refined Homestead Metal"
+        },
+        {
+          "count": 5,
+          "name": "Brick of Clay"
+        },
+        {
+          "count": 2,
+          "name": "Pile of Shimmering Dust"
+        }
+      ]
+    },
+    "1264": {
+      "name": "Stone Cliff",
+      "desc": "Crafted with Homesteading Mastery.",
+      "icon": "https://render.guildwars2.com/file/93479EEC7C6273F414614A6EF31134EBCEE6E599/3826886.png",
+      "categories": [
+        8,
+        20
+      ],
+      "max": 250,
+      "source": "Homesteading (Handiwork)",
+      "wiki": "Stone Cliff (Handiwork)",
+      "handiwork": 1,
+      "recipeId": 15775,
+      "recipe": [
+        {
+          "count": 15,
+          "name": "Refined Homestead Metal"
+        },
+        {
+          "count": 5,
+          "name": "Brick of Clay"
+        },
+        {
+          "count": 2,
+          "name": "Pile of Shimmering Dust"
+        }
+      ]
+    },
+    "1265": {
+      "name": "Autumn Garden Tree (Bare)",
+      "desc": "Crafted with Homesteading Mastery.",
+      "icon": "https://render.guildwars2.com/file/6327597297946C2854FB7193E69E03FFC059699F/3826884.png",
+      "categories": [
+        27
+      ],
+      "max": 250,
+      "source": "Homesteading (Handiwork)",
+      "wiki": "Autumn Garden Tree (Bare)",
+      "recipeId": 15783,
+      "sheet": "Black Lion Autumn Garden Tree (Bare) Recipe",
+      "recipe": [
+        {
+          "count": 10,
+          "name": "Refined Homestead Fiber"
+        },
+        {
+          "count": 10,
+          "name": "Refined Homestead Wood"
+        }
+      ],
+      "premium": true
+    },
+    "1266": {
+      "name": "Autumn Garden Tree",
+      "desc": "Crafted with Homesteading Mastery.",
+      "icon": "https://render.guildwars2.com/file/AACEBE28085050CEC30508ABE4D0CC23E9385561/3826883.png",
+      "categories": [
+        27
+      ],
+      "max": 250,
+      "source": "Homesteading (Handiwork)",
+      "wiki": "Autumn Garden Tree",
+      "recipeId": 15774,
+      "sheet": "Black Lion Autumn Garden Tree Recipe",
+      "recipe": [
+        {
+          "count": 10,
+          "name": "Refined Homestead Fiber"
+        },
+        {
+          "count": 10,
+          "name": "Refined Homestead Wood"
+        }
+      ],
+      "premium": true
+    },
+    "1267": {
+      "name": "Plush Mad King",
+      "desc": "Crafted by scribes.",
+      "icon": "https://render.guildwars2.com/file/7F54354490C9EB0256E89513C00CA7B24AE5503D/3826890.png",
+      "categories": [
+        25
+      ],
+      "max": 250,
+      "source": "Scribe crafting",
+      "wiki": "Plush Mad King (Handiwork)",
+      "handiwork": 400,
+      "recipeId": 15786,
+      "sheet": "Recipe: Plush Mad King",
+      "recipe": [
+        {
+          "count": 35,
+          "name": "Refined Homestead Fiber"
+        },
+        {
+          "count": 1,
+          "name": "Gibbering Skull"
+        },
+        {
+          "count": 1,
+          "name": "Candy Corn Cob"
+        }
+      ]
+    },
+    "1268": {
+      "name": "Snowy Garden Tree",
+      "desc": "Crafted with Homesteading Mastery.",
+      "icon": "https://render.guildwars2.com/file/28C8E76FF1739407BC68433E0AF0F4EF0837167B/3832970.png",
+      "categories": [
+        27
+      ],
+      "max": 250,
+      "source": "Homesteading (Handiwork)",
+      "wiki": "Snowy Garden Tree",
+      "recipeId": 15795,
+      "sheet": "Black Lion Snowy Garden Tree Recipe",
+      "recipe": [
+        {
+          "count": 5,
+          "name": "Refined Homestead Fiber"
+        },
+        {
+          "count": 5,
+          "name": "Refined Homestead Wood"
+        }
+      ],
+      "premium": true
+    },
+    "1269": {
+      "name": "Snowy Garden Gate",
+      "desc": "Crafted with Homesteading Mastery.",
+      "icon": "https://render.guildwars2.com/file/3EE02FF85F15311D635BB2230C0A13DFBE131FFF/3832964.png",
+      "categories": [
+        27
+      ],
+      "max": 250,
+      "source": "Homesteading (Handiwork)",
+      "wiki": "Snowy Garden Gate",
+      "recipeId": 15803,
+      "sheet": "Black Lion Snowy Garden Gate Recipe",
+      "recipe": [
+        {
+          "count": 5,
+          "name": "Refined Homestead Metal"
+        },
+        {
+          "count": 5,
+          "name": "Refined Homestead Wood"
+        }
+      ],
+      "premium": true
+    },
+    "1270": {
+      "name": "Snowy Garden Gazebo",
+      "desc": "Crafted with Homesteading Mastery.",
+      "icon": "https://render.guildwars2.com/file/30927BC4470E4BB0073E25DB0DC75B2130B15369/3832965.png",
+      "categories": [
+        27
+      ],
+      "max": 250,
+      "source": "Homesteading (Handiwork)",
+      "wiki": "Snowy Garden Gazebo",
+      "recipeId": 15801,
+      "sheet": "Black Lion Snowy Garden Gazebo Recipe",
+      "recipe": [
+        {
+          "count": 10,
+          "name": "Refined Homestead Metal"
+        },
+        {
+          "count": 10,
+          "name": "Refined Homestead Wood"
+        }
+      ],
+      "premium": true
+    },
+    "1271": {
+      "name": "Snowy Garden Snow Pile",
+      "desc": "Crafted with Homesteading Mastery.",
+      "icon": "https://render.guildwars2.com/file/975B39B10FDDBF013E1B940C2E096D0F37BCF5D6/3832968.png",
+      "categories": [
+        27
+      ],
+      "max": 250,
+      "source": "Homesteading (Handiwork)",
+      "wiki": "Snowy Garden Snow Pile",
+      "recipeId": 15797,
+      "sheet": "Black Lion Snowy Garden Snow Pile Recipe",
+      "recipe": [
+        {
+          "count": 5,
+          "name": "Refined Homestead Fiber"
+        },
+        {
+          "count": 5,
+          "name": "Refined Homestead Metal"
+        }
+      ],
+      "premium": true
+    },
+    "1272": {
+      "name": "Gardener's Greenhouse",
+      "desc": "Crafted with Homesteading Mastery.",
+      "icon": "https://render.guildwars2.com/file/C2E194CFD81694B6F0091704D73018A9660578CA/3832962.png",
+      "categories": [
+        27
+      ],
+      "max": 250,
+      "source": "Homesteading (Handiwork)",
+      "wiki": "Gardener's Greenhouse",
+      "recipeId": 15800,
+      "sheet": "Black Lion Gardener's Greenhouse Recipe",
+      "recipe": [
+        {
+          "count": 10,
+          "name": "Refined Homestead Fiber"
+        },
+        {
+          "count": 10,
+          "name": "Refined Homestead Wood"
+        }
+      ],
+      "premium": true
+    },
+    "1273": {
+      "name": "Snowy Garden Curved Path",
+      "desc": "Crafted with Homesteading Mastery.",
+      "icon": "https://render.guildwars2.com/file/E454090BF409B33AC9DD5406D5D4190F063ED31E/3832966.png",
+      "categories": [
+        27
+      ],
+      "max": 250,
+      "source": "Homesteading (Handiwork)",
+      "wiki": "Snowy Garden Curved Path",
+      "recipeId": 15802,
+      "sheet": "Black Lion Snowy Garden Curved Path Recipe",
+      "recipe": [
+        {
+          "count": 5,
+          "name": "Refined Homestead Metal"
+        },
+        {
+          "count": 5,
+          "name": "Refined Homestead Wood"
+        }
+      ],
+      "premium": true
+    },
+    "1274": {
+      "name": "Snowy Garden Fence",
+      "desc": "Crafted with Homesteading Mastery.",
+      "icon": "https://render.guildwars2.com/file/676221ADB6449279BD701B0DCE50197BBF27F478/3832963.png",
+      "categories": [
+        27
+      ],
+      "max": 250,
+      "source": "Homesteading (Handiwork)",
+      "wiki": "Snowy Garden Fence",
+      "recipeId": 15799,
+      "sheet": "Black Lion Snowy Garden Fence Recipe",
+      "recipe": [
+        {
+          "count": 5,
+          "name": "Refined Homestead Metal"
+        },
+        {
+          "count": 5,
+          "name": "Refined Homestead Wood"
+        }
+      ],
+      "premium": true
+    },
+    "1275": {
+      "name": "Snowy Garden Bush",
+      "desc": "Crafted with Homesteading Mastery.",
+      "icon": "https://render.guildwars2.com/file/AE80BB7436ECB77116D24D32667A4E4599404E57/3832969.png",
+      "categories": [
+        27
+      ],
+      "max": 250,
+      "source": "Homesteading (Handiwork)",
+      "wiki": "Snowy Garden Bush",
+      "recipeId": 15796,
+      "sheet": "Black Lion Snowy Garden Bush Recipe",
+      "recipe": [
+        {
+          "count": 5,
+          "name": "Refined Homestead Fiber"
+        },
+        {
+          "count": 5,
+          "name": "Refined Homestead Wood"
+        }
+      ],
+      "premium": true
+    },
+    "1276": {
+      "name": "Snowy Garden Straight Path",
+      "desc": "Crafted with Homesteading Mastery.",
+      "icon": "https://render.guildwars2.com/file/33DC6F5454017D46B89A5916BCFEB2217AA1E402/3832967.png",
+      "categories": [
+        27
+      ],
+      "max": 250,
+      "source": "Homesteading (Handiwork)",
+      "wiki": "Snowy Garden Straight Path",
+      "recipeId": 15798,
+      "sheet": "Black Lion Snowy Garden Straight Path Recipe",
+      "recipe": [
+        {
+          "count": 5,
+          "name": "Refined Homestead Metal"
+        },
+        {
+          "count": 5,
+          "name": "Refined Homestead Wood"
+        }
+      ],
+      "premium": true
+    },
+    "1277": {
+      "name": "Monument Banner-Season 2",
+      "desc": "Crafted by scribes.",
+      "icon": "https://render.guildwars2.com/file/741C1DE907ED0E5892BCB236E4F0AE2812C141ED/3845899.png",
+      "categories": [
+        10,
+        12
+      ],
+      "max": 250,
+      "source": "Scribe crafting"
+    },
+    "1278": {
+      "name": "Monument Banner-Core",
+      "desc": "Crafted by scribes.",
+      "icon": "https://render.guildwars2.com/file/E7F24E0D07C1B013C6F9A49352031BB735614EB8/3845891.png",
+      "categories": [
+        10,
+        12
+      ],
+      "max": 250,
+      "source": "Scribe crafting",
+      "wiki": "Monument Banner—Core (Handiwork)",
+      "handiwork": 200,
+      "recipeId": 15830,
+      "sheet": "Recipe: Monument Banner-Core",
+      "recipe": [
+        {
+          "count": 5,
+          "name": "Refined Homestead Metal"
+        },
+        {
+          "count": 5,
+          "name": "Refined Homestead Wood"
+        },
+        {
+          "count": 5,
+          "name": "Refined Homestead Fiber"
+        },
+        {
+          "count": 1,
+          "name": "Monumental Token"
+        }
+      ]
+    },
+    "1279": {
+      "name": "Monument Eagle",
+      "desc": "Crafted with Homesteading Mastery.",
+      "icon": "https://render.guildwars2.com/file/566E90DF98F2B0A6966D5AB54DB770A96A3996D8/3845918.png",
+      "categories": [
+        4
+      ],
+      "max": 250,
+      "source": "Homesteading (Handiwork)",
+      "wiki": "Monument Eagle (Handiwork)",
+      "handiwork": 400,
+      "recipeId": 15834,
+      "sheet": "Recipe: Monument Eagle",
+      "recipe": [
+        {
+          "count": 15,
+          "name": "Refined Homestead Metal"
+        },
+        {
+          "count": 1,
+          "name": "Monumental Token"
+        }
+      ]
+    },
+    "1280": {
+      "name": "Monument Banner-Central Tyria",
+      "desc": "Crafted by scribes.",
+      "icon": "https://render.guildwars2.com/file/FD2FCD7CE9F24B20453CE70313D1F9CAC1674D07/3845888.png",
+      "categories": [
+        10,
+        12
+      ],
+      "max": 250,
+      "source": "Scribe crafting"
+    },
+    "1281": {
+      "name": "Monument Brazier-Unlit",
+      "desc": "Crafted with Homesteading Mastery.",
+      "icon": "https://render.guildwars2.com/file/D1CBA120DB247B5DB2D9DD03CA7AAB58E115733E/3845911.png",
+      "categories": [
+        4
+      ],
+      "max": 250,
+      "source": "Homesteading (Handiwork)",
+      "wiki": "Monument Brazier—Unlit (Handiwork)",
+      "handiwork": 400,
+      "recipeId": 15843,
+      "sheet": "Recipe: Monument Brazier-Unlit",
+      "recipe": [
+        {
+          "count": 1,
+          "name": "Refined Homestead Metal"
+        },
+        {
+          "count": 1,
+          "name": "Monumental Token"
+        }
+      ]
+    },
+    "1282": {
+      "name": "Legend's Monument Banner-WvW",
+      "desc": "Crafted by scribes.",
+      "icon": "https://render.guildwars2.com/file/06090B12DFCCDE0D1E0CAF374C7FF2320770020F/3845908.png",
+      "categories": [
+        10,
+        12
+      ],
+      "max": 250,
+      "source": "Scribe crafting",
+      "wiki": "Legend's Monument Banner—WvW (Handiwork)",
+      "handiwork": 400,
+      "sheet": "Recipe: Legend's Monument Banner-WvW",
+      "recipe": [
+        {
+          "count": 15,
+          "name": "Refined Homestead Metal"
+        },
+        {
+          "count": 15,
+          "name": "Refined Homestead Wood"
+        },
+        {
+          "count": 15,
+          "name": "Refined Homestead Fiber"
+        },
+        {
+          "count": 5,
+          "name": "Monumental Token"
+        }
+      ]
+    },
+    "1283": {
+      "name": "Monument Wall A",
+      "desc": "Crafted with Homesteading Mastery.",
+      "icon": "https://render.guildwars2.com/file/5906EBA30445691645D8ED61D909DCE77CFD9614/3845915.png",
+      "categories": [
+        4
+      ],
+      "max": 250,
+      "source": "Homesteading (Handiwork)",
+      "wiki": "Monument Wall A (Handiwork)",
+      "handiwork": 400,
+      "recipeId": 15837,
+      "sheet": "Recipe: Monument Wall A",
+      "recipe": [
+        {
+          "count": 25,
+          "name": "Refined Homestead Metal"
+        },
+        {
+          "count": 1,
+          "name": "Monumental Token"
+        }
+      ]
+    },
+    "1284": {
+      "name": "Monument Wall B",
+      "desc": "Crafted with Homesteading Mastery.",
+      "icon": "https://render.guildwars2.com/file/3466CEAD04A2BCB7B6B2F059D5BA96E707D5066A/3845916.png",
+      "categories": [
+        4
+      ],
+      "max": 250,
+      "source": "Homesteading (Handiwork)",
+      "wiki": "Monument Wall B (Handiwork)",
+      "handiwork": 400,
+      "recipeId": 15806,
+      "sheet": "Recipe: Monument Wall B",
+      "recipe": [
+        {
+          "count": 25,
+          "name": "Refined Homestead Metal"
+        },
+        {
+          "count": 1,
+          "name": "Monumental Token"
+        }
+      ]
+    },
+    "1285": {
+      "name": "Monument Brazier Column",
+      "desc": "Crafted with Homesteading Mastery.",
+      "icon": "https://render.guildwars2.com/file/937895FA0DE345237BABD29C01CF064C08F93C44/3845912.png",
+      "categories": [
+        4
+      ],
+      "max": 250,
+      "source": "Homesteading (Handiwork)",
+      "wiki": "Monument Brazier Column (Handiwork)",
+      "handiwork": 400,
+      "recipeId": 15812,
+      "sheet": "Recipe: Monument Brazier Column",
+      "recipe": [
+        {
+          "count": 25,
+          "name": "Refined Homestead Metal"
+        },
+        {
+          "count": 1,
+          "name": "Monumental Token"
+        }
+      ]
+    },
+    "1286": {
+      "name": "Monument Brazier",
+      "desc": "Crafted with Homesteading Mastery.",
+      "icon": "https://render.guildwars2.com/file/29B814C09AEFE0734ECDC5064F2F0464E7912A0C/3845910.png",
+      "categories": [
+        4
+      ],
+      "max": 250,
+      "source": "Homesteading (Handiwork)",
+      "wiki": "Monument Brazier (Handiwork)",
+      "handiwork": 400,
+      "recipeId": 15832,
+      "sheet": "Recipe: Monument Brazier",
+      "recipe": [
+        {
+          "count": 1,
+          "name": "Refined Homestead Metal"
+        },
+        {
+          "count": 1,
+          "name": "Monumental Token"
+        }
+      ]
+    },
+    "1287": {
+      "name": "Legend's Monument Banner-Season 2",
+      "desc": "Crafted by scribes.",
+      "icon": "https://render.guildwars2.com/file/741C1DE907ED0E5892BCB236E4F0AE2812C141ED/3845899.png",
+      "categories": [
+        10,
+        12
+      ],
+      "max": 250,
+      "source": "Scribe crafting"
+    },
+    "1288": {
+      "name": "Infinirarium Canopy",
+      "desc": "Crafted with Homesteading Mastery.",
+      "icon": "https://render.guildwars2.com/file/A41D640F617817D76576E7BFBA9C1F7F3B093D1C/3845920.png",
+      "categories": [
+        4,
+        26
+      ],
+      "max": 250,
+      "source": "Homesteading (Handiwork)",
+      "wiki": "Infinirarium Canopy (Handiwork)",
+      "handiwork": 400,
+      "recipeId": 15831,
+      "sheet": "Recipe: Infinirarium Canopy",
+      "recipe": [
+        {
+          "count": 20,
+          "name": "Refined Homestead Metal"
+        },
+        {
+          "count": 200,
+          "name": "Snowflake"
+        },
+        {
+          "count": 100,
+          "name": "Bolt of Gossamer"
+        }
+      ]
+    },
+    "1289": {
+      "name": "Monument Brazier Column-Unlit",
+      "desc": "Crafted with Homesteading Mastery.",
+      "icon": "https://render.guildwars2.com/file/02FA75D3B0090093ADE2FCDE1FBAB5CE780FA369/3845913.png",
+      "categories": [
+        4
+      ],
+      "max": 250,
+      "source": "Homesteading (Handiwork)",
+      "wiki": "Monument Brazier Column—Unlit (Handiwork)",
+      "handiwork": 400,
+      "recipeId": 15828,
+      "sheet": "Recipe: Monument Brazier Column-Unlit",
+      "recipe": [
+        {
+          "count": 25,
+          "name": "Refined Homestead Metal"
+        },
+        {
+          "count": 1,
+          "name": "Monumental Token"
+        }
+      ]
+    },
+    "1290": {
+      "name": "Legend's Monument Banner-Prismatic",
+      "desc": "Crafted by scribes.",
+      "icon": "https://render.guildwars2.com/file/0870FEC15ADAC5B2212F412C7F0539947A02EA67/3845902.png",
+      "categories": [
+        10,
+        12
+      ],
+      "max": 250,
+      "source": "Scribe crafting"
+    },
+    "1291": {
+      "name": "Toxx Plush",
+      "desc": "Crafted with Homesteading Mastery.",
+      "icon": "https://render.guildwars2.com/file/6303FD5F9B086F9E37DC0BB1C10F4EF56EC6A2D1/3845919.png",
+      "categories": [
+        4,
+        26
+      ],
+      "max": 250,
+      "source": "Homesteading (Handiwork)",
+      "wiki": "Toxx Plush (Handiwork)",
+      "handiwork": 400,
+      "recipeId": 15847,
+      "sheet": "Recipe: Toxx Plush",
+      "recipe": [
+        {
+          "count": 10,
+          "name": "Refined Homestead Fiber"
+        },
+        {
+          "count": 200,
+          "name": "Snowflake"
+        },
+        {
+          "count": 200,
+          "name": "Orichalcum Ingot"
+        }
+      ]
+    },
+    "1292": {
+      "name": "Legend's Monument Banner-Central Tyria",
+      "desc": "Crafted by scribes.",
+      "icon": "https://render.guildwars2.com/file/66B5D448F17CF5ECABF496AF00C12AABF7029249/3845890.png",
+      "categories": [
+        10,
+        12
+      ],
+      "max": 250,
+      "source": "Scribe crafting"
+    },
+    "1293": {
+      "name": "Monument Banner-Prismatic",
+      "desc": "Crafted by scribes.",
+      "icon": "https://render.guildwars2.com/file/2F9071456A477464EE03B7224CFFCDBB192A07BB/3845900.png",
+      "categories": [
+        10,
+        12
+      ],
+      "max": 250,
+      "source": "Scribe crafting"
+    },
+    "1294": {
+      "name": "Legend's Monument Banner-Core",
+      "desc": "Crafted by scribes.",
+      "icon": "https://render.guildwars2.com/file/0FB44EB34AB1FEA155C89BFEA526CF6E4CEBDE69/3845893.png",
+      "categories": [
+        10,
+        12
+      ],
+      "max": 250,
+      "source": "Scribe crafting",
+      "wiki": "Legend's Monument Banner—Core (Handiwork)",
+      "handiwork": 400,
+      "recipeId": 15818,
+      "sheet": "Recipe: Legend's Monument Banner-Core",
+      "recipe": [
+        {
+          "count": 15,
+          "name": "Refined Homestead Metal"
+        },
+        {
+          "count": 15,
+          "name": "Refined Homestead Wood"
+        },
+        {
+          "count": 15,
+          "name": "Refined Homestead Fiber"
+        },
+        {
+          "count": 5,
+          "name": "Monumental Token"
+        }
+      ]
+    },
+    "1295": {
+      "name": "Hero's Monument Banner-Central Tyria",
+      "desc": "Crafted by scribes.",
+      "icon": "https://render.guildwars2.com/file/A456B2A5061F9D5FE1E8D2F74A5CACB6D6D3070B/3845889.png",
+      "categories": [
+        10,
+        12
+      ],
+      "max": 250,
+      "source": "Scribe crafting"
+    },
+    "1296": {
+      "name": "Hero's Monument Banner-Season 1",
+      "desc": "Crafted by scribes.",
+      "icon": "https://render.guildwars2.com/file/0D6BA1021773AD131063C20D08FA4302D0990A36/3845895.png",
+      "categories": [
+        10,
+        12
+      ],
+      "max": 250,
+      "source": "Scribe crafting"
+    },
+    "1297": {
+      "name": "Infinirarium Star Drape",
+      "desc": "Crafted with Homesteading Mastery.",
+      "icon": "https://render.guildwars2.com/file/B49416149D67C461EFAA191F4418DED25105075B/3845922.png",
+      "categories": [
+        4,
+        26
+      ],
+      "max": 250,
+      "source": "Homesteading (Handiwork)",
+      "wiki": "Infinirarium Star Drape (Handiwork)",
+      "handiwork": 225,
+      "recipeId": 15824,
+      "sheet": "Recipe: Infinirarium Star Drape",
+      "recipe": [
+        {
+          "count": 5,
+          "name": "Refined Homestead Fiber"
+        },
+        {
+          "count": 30,
+          "name": "Snowflake"
+        },
+        {
+          "count": 10,
+          "name": "Bolt of Cotton"
+        }
+      ]
+    },
+    "1298": {
+      "name": "Monument Banner-PvP",
+      "desc": "Crafted by scribes.",
+      "icon": "https://render.guildwars2.com/file/07286FCF561D71A50CBADBACD760183ECEA8E997/3845903.png",
+      "categories": [
+        10,
+        12
+      ],
+      "max": 250,
+      "source": "Scribe crafting",
+      "wiki": "Monument Banner—PvP (Handiwork)",
+      "handiwork": 200,
+      "sheet": "Recipe: Monument Banner-PvP",
+      "recipe": [
+        {
+          "count": 5,
+          "name": "Refined Homestead Metal"
+        },
+        {
+          "count": 5,
+          "name": "Refined Homestead Wood"
+        },
+        {
+          "count": 5,
+          "name": "Refined Homestead Fiber"
+        },
+        {
+          "count": 1,
+          "name": "Monumental Token"
+        }
+      ]
+    },
+    "1299": {
+      "name": "Hero's Monument Banner-Season 2",
+      "desc": "Crafted by scribes.",
+      "icon": "https://render.guildwars2.com/file/741C1DE907ED0E5892BCB236E4F0AE2812C141ED/3845899.png",
+      "categories": [
+        10,
+        12
+      ],
+      "max": 250,
+      "source": "Scribe crafting"
+    },
+    "1300": {
+      "name": "Infinirarium Drape",
+      "desc": "Crafted with Homesteading Mastery.",
+      "icon": "https://render.guildwars2.com/file/5CCE6161AED809601168367BEDF7C531DAEBFD01/3845921.png",
+      "categories": [
+        4,
+        26
+      ],
+      "max": 250,
+      "source": "Homesteading (Handiwork)",
+      "wiki": "Infinirarium Drape (Handiwork)",
+      "handiwork": 225,
+      "recipeId": 15833,
+      "sheet": "Recipe: Infinirarium Drape",
+      "recipe": [
+        {
+          "count": 5,
+          "name": "Refined Homestead Fiber"
+        },
+        {
+          "count": 30,
+          "name": "Snowflake"
+        },
+        {
+          "count": 10,
+          "name": "Bolt of Cotton"
+        }
+      ]
+    },
+    "1301": {
+      "name": "Hero's Monument Banner-WvW",
+      "desc": "Crafted by scribes.",
+      "icon": "https://render.guildwars2.com/file/C5BC40026DEA03761DE44902DB4F06090852557B/3845907.png",
+      "categories": [
+        10,
+        12
+      ],
+      "max": 250,
+      "source": "Scribe crafting",
+      "wiki": "Monument Banner—WvW (Handiwork)",
+      "handiwork": 200,
+      "sheet": "Recipe: Monument Banner-WvW",
+      "recipe": [
+        {
+          "count": 5,
+          "name": "Refined Homestead Metal"
+        },
+        {
+          "count": 5,
+          "name": "Refined Homestead Wood"
+        },
+        {
+          "count": 5,
+          "name": "Refined Homestead Fiber"
+        },
+        {
+          "count": 1,
+          "name": "Monumental Token"
+        }
+      ],
+      "recipeId": 15835
+    },
+    "1302": {
+      "name": "Monument Wall C",
+      "desc": "Crafted with Homesteading Mastery.",
+      "icon": "https://render.guildwars2.com/file/F4F2F8C93372EF92405C25BBB3DE0F65920C6AF4/3845917.png",
+      "categories": [
+        4
+      ],
+      "max": 250,
+      "source": "Homesteading (Handiwork)",
+      "wiki": "Monument Wall C (Handiwork)",
+      "handiwork": 400,
+      "recipeId": 15848,
+      "sheet": "Recipe: Monument Wall C",
+      "recipe": [
+        {
+          "count": 25,
+          "name": "Refined Homestead Metal"
+        },
+        {
+          "count": 1,
+          "name": "Monumental Token"
+        }
+      ]
+    },
+    "1303": {
+      "name": "Hero's Monument Banner-PvP",
+      "desc": "Crafted by scribes.",
+      "icon": "https://render.guildwars2.com/file/186E55DE511FB73460EDC9DE5DA85B0998F50F1F/3845904.png",
+      "categories": [
+        10,
+        12
+      ],
+      "max": 250,
+      "source": "Scribe crafting",
+      "wiki": "Hero's Monument Banner—PvP (Handiwork)",
+      "handiwork": 300,
+      "sheet": "Recipe: Hero's Monument Banner-PvP",
+      "recipe": [
+        {
+          "count": 10,
+          "name": "Refined Homestead Metal"
+        },
+        {
+          "count": 10,
+          "name": "Refined Homestead Wood"
+        },
+        {
+          "count": 10,
+          "name": "Refined Homestead Fiber"
+        },
+        {
+          "count": 3,
+          "name": "Monumental Token"
+        }
+      ]
+    },
+    "1304": {
+      "name": "Monument Banner-Season 1",
+      "desc": "Crafted by scribes.",
+      "icon": "https://render.guildwars2.com/file/9056A122E23CF501C1B92935D36E06995DA6E0E3/3845894.png",
+      "categories": [
+        10,
+        12
+      ],
+      "max": 250,
+      "source": "Scribe crafting"
+    },
+    "1305": {
+      "name": "Hero's Monument Banner-Core",
+      "desc": "Crafted by scribes.",
+      "icon": "https://render.guildwars2.com/file/4CD32BC65E06B7104554C3D616ECA2DB01E104EF/3845892.png",
+      "categories": [
+        10,
+        12
+      ],
+      "max": 250,
+      "source": "Scribe crafting",
+      "wiki": "Hero's Monument Banner—Core (Handiwork)",
+      "handiwork": 300,
+      "recipeId": 15839,
+      "sheet": "Recipe: Hero's Monument Banner-Core",
+      "recipe": [
+        {
+          "count": 10,
+          "name": "Refined Homestead Metal"
+        },
+        {
+          "count": 10,
+          "name": "Refined Homestead Wood"
+        },
+        {
+          "count": 10,
+          "name": "Refined Homestead Fiber"
+        },
+        {
+          "count": 3,
+          "name": "Monumental Token"
+        }
+      ]
+    },
+    "1306": {
+      "name": "Legend's Monument Banner-PvP",
+      "desc": "Crafted by scribes.",
+      "icon": "https://render.guildwars2.com/file/04E096FB7805F7AE59CDA9785F20646B0956BA4D/3845905.png",
+      "categories": [
+        10,
+        12
+      ],
+      "max": 250,
+      "source": "Scribe crafting",
+      "wiki": "Legend's Monument Banner—PvP (Handiwork)",
+      "handiwork": 400,
+      "sheet": "Recipe: Legend's Monument Banner-PvP",
+      "recipe": [
+        {
+          "count": 15,
+          "name": "Refined Homestead Metal"
+        },
+        {
+          "count": 15,
+          "name": "Refined Homestead Wood"
+        },
+        {
+          "count": 15,
+          "name": "Refined Homestead Fiber"
+        },
+        {
+          "count": 5,
+          "name": "Monumental Token"
+        }
+      ]
+    },
+    "1307": {
+      "name": "Monument Banner-WvW",
+      "desc": "Crafted by scribes.",
+      "icon": "https://render.guildwars2.com/file/20070B7F385A9CF6F87ADA3FBF0858F91993970C/3845906.png",
+      "categories": [
+        10,
+        12
+      ],
+      "max": 250,
+      "source": "Scribe crafting"
+    },
+    "1308": {
+      "name": "Hero's Monument Banner-Prismatic",
+      "desc": "Crafted by scribes.",
+      "icon": "https://render.guildwars2.com/file/92213C771A28C691E36D0BFB9F0A36F50F959269/3845901.png",
+      "categories": [
+        10,
+        12
+      ],
+      "max": 250,
+      "source": "Scribe crafting"
+    },
+    "1309": {
+      "name": "Monument Eagle Column",
+      "desc": "Crafted with Homesteading Mastery.",
+      "icon": "https://render.guildwars2.com/file/A2262F0901F757023B1A63181B225C32B852A84D/3845914.png",
+      "categories": [
+        4
+      ],
+      "max": 250,
+      "source": "Homesteading (Handiwork)",
+      "wiki": "Monument Eagle Column (Handiwork)",
+      "handiwork": 400,
+      "recipeId": 15810,
+      "sheet": "Recipe: Monument Eagle Column",
+      "recipe": [
+        {
+          "count": 25,
+          "name": "Refined Homestead Metal"
+        },
+        {
+          "count": 1,
+          "name": "Monumental Token"
+        }
+      ]
+    },
+    "1310": {
+      "name": "Legend's Monument Banner-Season 1",
+      "desc": "Crafted by scribes.",
+      "icon": "https://render.guildwars2.com/file/5A34515F6AC1CB26559E0F08DE0454FA4A20C073/3845896.png",
+      "categories": [
+        10,
+        12
+      ],
+      "max": 250,
+      "source": "Scribe crafting"
     }
   },
   "glyphs": {

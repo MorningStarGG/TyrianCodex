@@ -5,6 +5,7 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include <unordered_map>
 
 namespace Wiki
 {
@@ -13,14 +14,19 @@ namespace Wiki
     class Container final : public litehtml::document_container
     {
     public:
-        Container();
+        Container(ImVec2 viewport, float zoom);
+        float Zoom() const { return m_contentScale; }
+        // Layout uses logical CSS pixels. Text is measured at its final screen size.
+        float Pixels(float css) const { return css * m_contentScale; }
+        float Logical(float pixels) const { return pixels / m_contentScale; }
+        ImVec2 DocumentPoint(ImVec2 screen) const { return {Logical(screen.x - m_origin.x), Logical(screen.y - m_origin.y)}; }
 
         void SetOrigin(ImVec2 origin) { m_origin = origin; }
-        void SetViewport(ImVec2 size) { m_viewport = size; }
-        void SetBaseUrl(std::string url) { m_baseUrl = std::move(url); }
-        void SetMinimumFontSize(float px) { m_minFontSize = px; }
-        void SetContentScale(float scale);
+        void SetViewport(ImVec2 size);
+        ImVec2 LogicalViewport() const { return m_viewport; }
+        bool ImageSizesChanged();
         void ResetFrame();
+        void FinishFrame();
 
         std::string TakeClickedUrl();
         std::string TakeClickedImageUrl();
@@ -73,7 +79,7 @@ namespace Wiki
         struct FontRef
         {
             ImFont* font = nullptr;
-            float size = 16.f;
+            float size = 16.f, ascentPx = 0.f;
             int weight = 400;
             bool italic = false;
             int decorationLine = 0;
@@ -98,31 +104,91 @@ namespace Wiki
         static void DrawTextWithSeparators(ImDrawList* dl, const FontRef* font, ImVec2 pos, ImU32 col,
                                            const char* text, bool bold);
         ImVec2 ScreenPos(const litehtml::position& pos) const;
+        ImVec2 ScreenEnd(const litehtml::position& pos) const;
         LayerGeometry Geometry(const litehtml::background_layer& layer) const;
         std::string ResolveResourceUrl(const char* src, const char* baseurl) const;
         std::string ResolveResourceUrl(const std::string& src, const std::string& baseurl) const;
-        std::string ImageTextureId(const std::string& url) const;
         std::string FindImageUrl(const litehtml::element::ptr& el) const;
-        static std::string OriginalImageUrl(const std::string& url);
         static ImU32 Color(litehtml::web_color c);
         static litehtml::web_color FirstGradientColor(const std::vector<litehtml::background_layer::color_point>& points);
         void DrawUniformBorder(ImDrawList* dl, const litehtml::borders& borders, ImVec2 a, ImVec2 b);
         void DrawSideBorder(ImDrawList* dl, const litehtml::border& border, ImVec2 a, ImVec2 b) const;
 
         ImVec2 m_origin = ImVec2(0.f, 0.f);
-        ImVec2 m_viewport = ImVec2(900.f, 650.f);
-        float m_minFontSize = 16.f;   // floor (was 12) -- no wiki text smaller/blurrier than a clean 16px
-        float m_contentScale = 1.f;    // scales litehtml text/image layout through real relayout, not stretched output
+        ImVec2 m_viewport{};
+        const float m_contentScale;    // scales litehtml text/image layout through real relayout, not stretched output
         std::string m_baseUrl = "https://wiki.guildwars2.com/wiki/";
         std::string m_caption;
         std::string m_clickedUrl;
         std::string m_clickedImageUrl;
         std::string m_tooltip;
+        // Only images whose layout depends on their intrinsic dimensions.
+        std::unordered_map<std::string, litehtml::size> m_intrinsic;
+        double m_nextImageCheck = 0;
         std::vector<std::unique_ptr<FontRef>> m_fonts;
         int m_clipDepth = 0;
     };
 
-    std::shared_ptr<litehtml::document> CreateDocument(const std::string& bodyHtml,
-                                                       const std::string& userCss,
-                                                       Container& container);
+    // Screen-space section offsets are rebuilt only on relayout. Store the fraction through
+    // a section so wrapping at the new width does not move readers back to its heading.
+    struct ReadingPosition
+    {
+        std::string anchor;
+        float fraction = 0.f, documentFraction = 0.f;
+    };
+
+    class ArticleLayout
+    {
+    public:
+        void Measure(litehtml::document &doc, const Container &container);
+        ReadingPosition Capture(float scroll) const;
+        float Restore(const ReadingPosition &reading) const;
+        float AnchorY(const std::string &name) const;
+        float height = 0.f, width = 0.f;
+    private:
+        struct Anchor { std::string name; float y; };
+        std::vector<Anchor> anchors, sections;
+    };
+
+    // One per prepared page. The first layout must use the measured article child, including
+    // its scrollbar insets. Reflow and breakpoint changes reuse the prepared HTML and CSS.
+    class ArticleRenderer
+    {
+    public:
+        enum class Update { Unchanged, Reflowed, Rebuilt, Unavailable, Failed };
+
+        ArticleRenderer() = default;
+        ArticleRenderer(std::string bodyHtml, std::string css);
+        bool HasContent() const { return !m_html.empty(); }
+
+        // Only a successful layout replaces the scroll offset with its new section position.
+        Update UpdateLayout(ImVec2 viewport, float zoom, bool resizing, float &scrollY);
+        const ArticleLayout &Layout() const { return m_layout; }
+
+        // Valid after a successful update until the next layout or a failed draw.
+        litehtml::document &Document() { return *m_surface->doc; }
+        Container &Bridge() { return m_surface->bridge; }
+        bool Draw(ImVec2 origin, ImVec2 scroll, bool hovered);
+
+    private:
+        // The callback target stays at a stable address when moving tabs. Destroy the
+        // document first, while the container can still release its font handles.
+        struct Surface
+        {
+            Container bridge;
+            std::shared_ptr<litehtml::document> doc;
+            bool hovered = false, pressed = false;
+
+            Surface(ImVec2 viewport, float zoom, const std::string &html, const std::string &css);
+        };
+
+        std::string m_html, m_css;
+        std::unique_ptr<Surface> m_surface;
+        ArticleLayout m_layout;
+        ReadingPosition m_reading;
+        ImVec2 m_viewport{};
+        float m_zoom = 0.f;
+        int m_fontRevision = 0;
+        bool m_pendingMedia = false;
+    };
 }

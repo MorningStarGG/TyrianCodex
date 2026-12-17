@@ -96,9 +96,116 @@ namespace
     }
 }
 
-bool Gw2Ui::BeginWindow(const char *id, bool *open, const char *title, const char *subtitle,
-                        const Tab *tabs, int tabCount, int *activeTab, float *ioW, float *ioH, bool restoreSize)
+namespace
 {
+    // ImGui has one active pointer. A drag always measures from its press, never a moving corner.
+    struct ResizeDrag
+    {
+        ImGuiID id = 0, owner = 0;
+        ImVec2 size{}, mouse{};
+        int frame = 0;
+        bool x = false, y = false;
+    } drag;
+}
+
+void Gw2Ui::CancelResize(const char *window)
+{
+    if (drag.id && drag.owner == ImHashStr(window))
+        drag = {};
+}
+
+bool Gw2Ui::RaiseWindow()
+{
+    if (!ImGui::GetCurrentContext()->OpenPopupStack.empty())
+        return false;
+    ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow()->RootWindow);
+    return true;
+}
+
+Gw2Ui::ResizeResult Gw2Ui::CornerResize(const char *id, const ResizeGrip &grip)
+{
+    const auto &io = ImGui::GetIO();
+    const ImVec2 pos = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
+    const float hit = Scaled(ResizeGripSize);
+    const ImVec2 corner(pos.x + (grip.left ? 0.f : size.x), pos.y + (grip.top ? 0.f : size.y));
+    // Window chrome extends through the padding. Register it outside the content layout
+    // so the grip neither increases the scroll range nor loses its outer pixels to clipping.
+    const ImVec2 start(corner.x - (grip.left ? 0.f : hit), corner.y - (grip.top ? 0.f : hit));
+    const ImRect bounds(start, ImVec2(start.x + hit, start.y + hit));
+    auto *window = ImGui::GetCurrentWindow();
+    const ImGuiID key = window->GetID(id);
+    ImGui::PushClipRect(window->OuterRectClipped.Min, window->OuterRectClipped.Max, false);
+    bool hovered = false, held = false;
+    if (ImGui::ItemAdd(bounds, key))
+        ImGui::ButtonBehavior(bounds, key, &hovered, &held);
+    const bool hot = held || hovered;
+    if (hot)
+        ImGui::SetMouseCursor(grip.left != grip.top ? ImGuiMouseCursor_ResizeNESW : ImGuiMouseCursor_ResizeNWSE);
+    Render::GlyphStyle style;
+    style.shadow = false;
+    style.mirrorX = grip.left;
+    style.mirrorY = grip.top;
+    const ImVec2 center(corner.x + Scaled(grip.left ? 9.f : -9.f), corner.y + Scaled(grip.top ? 9.f : -9.f));
+    Render::DrawGlyph(ImGui::GetWindowDrawList(), center, Scaled(16.f), Render::Glyph::ResizeGrip,
+                      hot ? kGold : IM_COL32(150, 128, 86, 205), style);
+    ImGui::PopClipRect();
+
+    ResizeResult result{size};
+    const int frame = ImGui::GetFrameCount();
+    if (ImGui::IsItemActivated())
+    {
+        drag = {key, window->ID, size, io.MousePos, frame};
+        if (ImGui::IsMouseDoubleClicked(0) && grip.aspect == 0.f)
+        {
+            result.reset = true;
+            drag = {};
+        }
+    }
+    if (drag.id != key || !held || drag.frame < frame - 1)
+        return result;
+    drag.frame = frame;
+    const float dx = (io.MousePos.x - drag.mouse.x) * (grip.left ? -1.f : 1.f);
+    const float dy = (io.MousePos.y - drag.mouse.y) * (grip.top ? -1.f : 1.f);
+    drag.x |= std::fabs(dx) >= io.MouseDragThreshold;
+    drag.y |= std::fabs(dy) >= io.MouseDragThreshold;
+    auto bound = [](float v, float lo, float hi) { return std::clamp(v, std::min(lo, hi), hi); };
+    if (grip.aspect > 0.f)
+    {
+        if (drag.x || drag.y)
+        {
+            const float delta = std::fabs(dx) >= std::fabs(dy * grip.aspect) ? dx : dy * grip.aspect;
+            result.size.x = bound(drag.size.x + delta, grip.minimum.x, grip.maximum.x);
+            result.size.y = result.size.x / grip.aspect;
+            result.horizontal = result.vertical = true;
+        }
+        return result;
+    }
+    // A centered panel grows on both sides until the opposite side reaches the screen margin.
+    auto extent = [&](float initial, float delta, float center, bool symmetric)
+    {
+        const float end = initial + delta;
+        if (!symmetric)
+            return end;
+        const float radius = std::max(0.f, center - grip.margin);
+        const float start = std::max(initial * 0.5f, initial - radius);
+        const float reach = start + delta;
+        return reach + std::min(reach, radius);
+    };
+    if ((result.horizontal = drag.x))
+        result.size.x = bound(extent(drag.size.x, dx, grip.left ? io.DisplaySize.x - grip.anchor.x : grip.anchor.x,
+                                     grip.centerX), grip.minimum.x, grip.maximum.x);
+    if ((result.vertical = drag.y))
+        result.size.y = bound(extent(drag.size.y, dy, grip.top ? io.DisplaySize.y - grip.anchor.y : grip.anchor.y,
+                                     grip.centerY), grip.minimum.y, grip.maximum.y);
+    return result;
+}
+
+bool Gw2Ui::BeginWindow(const char *id, bool *open, const char *title, const char *subtitle,
+                        const Tab *tabs, int tabCount, int *activeTab, float *ioW, float *ioH, bool restoreSize,
+                        bool *resizing)
+{
+    if (resizing)
+        *resizing = false;
     const bool resizable = (ioW && ioH);
     const float ui = GlobalScale();
     auto S = [ui](float v)
@@ -306,36 +413,19 @@ bool Gw2Ui::BeginWindow(const char *id, bool *open, const char *title, const cha
         Img(dl, corner, P(W - S(corner.w) + kCornerNudge, H - S(corner.h) + kCornerNudge),
             P(W + kCornerNudge, H + kCornerNudge));
 
-    // Resize grip: WE drive the resize (the window is NoResize). An invisible button at the bottom-right corner
-    // edits the persisted width on drag (height follows the locked aspect); next frame the forced size grows to
-    // match. Drawn on the foreground list so the glyph sits above the chrome + content child.
+    dl->PopClipRect();
+
     if (resizable)
     {
-        const float ghit = S(22.f);
-        ImGui::SetCursorScreenPos(ImVec2(wp.x + W - ghit, wp.y + H - ghit));
-        ImGui::InvisibleButton("##tc_resize", ImVec2(ghit, ghit));
-        const bool ghover = ImGui::IsItemHovered(), gactive = ImGui::IsItemActive();
-        if (ghover || gactive)
-            ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNWSE);
-        if (gactive)
+        const auto resized = CornerResize("##tc_resize", {{minW, minH}, {capW, capW / aspect}, false, false, aspect});
+        if (resizing)
+            *resizing = resized.horizontal || resized.vertical;
+        if (resized.horizontal)
         {
-            const ImVec2 d = ImGui::GetIO().MouseDelta; // grow by whichever axis the user moves more (aspect-scaled)
-            const float deltaW = (std::fabs(d.x) >= std::fabs(d.y * aspect)) ? d.x : d.y * aspect;
-            if (deltaW != 0.f)
-            {
-                const float nw = std::clamp(W + deltaW, minW, capW);
-                *ioW = nw;
-                *ioH = nw / aspect;
-            }
+            *ioW = resized.size.x;
+            *ioH = resized.size.y;
         }
-        Render::GlyphStyle gs;
-        gs.shadow = false;
-        Render::DrawGlyph(ImGui::GetForegroundDrawList(), ImVec2(wp.x + W - S(9.f), wp.y + H - S(9.f)), S(14.f),
-                          Render::Glyph::ResizeGrip,
-                          (ghover || gactive) ? IM_COL32(255, 220, 150, 255) : IM_COL32(150, 128, 86, 205), gs);
     }
-
-    dl->PopClipRect();
 
     // 7) Content region: GW2 theme + font applied, then the live-sized content child below.
     s_ncol = PushGw2Colors();
@@ -373,8 +463,11 @@ void Gw2Ui::EndWindow()
 // The ONE reusable resize primitive: a draggable vertical splitter that edits *width in place. Used for rail/
 // body splits and (one per column) table-column dividers. The grab area is a few px wider than the drawn line
 // so it's easy to catch; the handle is its own item id, so a drag here never triggers a neighbouring click.
-bool Gw2Ui::VSplitter(const char *id, float x, float y, float height, float *width, float minW, float maxW)
+bool Gw2Ui::VSplitter(const char *id, float x, float y, float height, float *width, float minW, float maxW,
+                       bool *active)
 {
+    if (active)
+        *active = false;
     if (!width || height <= 0.f)
         return false;
     const float sc = GlobalScale();
@@ -382,6 +475,8 @@ bool Gw2Ui::VSplitter(const char *id, float x, float y, float height, float *wid
     ImGui::SetCursorScreenPos(ImVec2(x - kHit * 0.5f, y));
     ImGui::InvisibleButton(id, ImVec2(kHit, height));
     const bool hov = ImGui::IsItemHovered(), act = ImGui::IsItemActive();
+    if (active)
+        *active = act;
     if (hov || act)
         ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
 
@@ -465,7 +560,10 @@ void Gw2Ui::BeginInteractions(bool reset)
 {
     closeOwner = closeRequest = 0;
     if (reset)
+    {
+        drag = {};
         RetireOverlays(true);
+    }
     detail::BeginControlFrame(reset);
 }
 
@@ -493,6 +591,40 @@ bool Gw2Ui::BeginOverlay(const char *id, ImVec2 pos, ImVec2 size, ImGuiWindowFla
     if (std::find(overlays.begin(), overlays.end(), owner) == overlays.end())
         overlays.push_back(owner);
     return visible;
+}
+
+void Gw2Ui::DismissOverlayPopup()
+{
+    auto &g = *ImGui::GetCurrentContext();
+    if (!g.OpenPopupStack.empty() && g.OpenPopupStack[0].OpenParentId == g.CurrentWindow->ID)
+        ImGui::ClosePopupToLevel(0, false);
+}
+
+Gw2Ui::RegionHit Gw2Ui::OverlayRegion(const char *id, ImVec2 min, ImVec2 max, OverlayInput input)
+{
+    if (input == OverlayInput::Passive)
+        return {};
+    ImRect rect(min, max);
+    rect.ClipWith(ImGui::GetCurrentWindow()->OuterRectClipped);
+    rect.Floor();
+    if (rect.GetWidth() < 1.f || rect.GetHeight() < 1.f)
+        return {};
+
+    RegionHit hit;
+    ImGui::SetCursorScreenPos(rect.Min);
+    const bool child = input == OverlayInput::Regions;
+    // Deliberate interactive island in a NoMouseInputs parent. Regular BeginChild inherits passivity.
+    if (!child || ImGui::BeginChild(id, rect.GetSize(), false, ImGuiWindowFlags_NoBackground |
+                                   ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
+                                   ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing))
+    {
+        hit.clicked = ImGui::InvisibleButton(id, rect.GetSize());
+        hit.hovered = ImGui::IsItemHovered();
+        hit.rightClicked = hit.hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right);
+    }
+    if (child)
+        ImGui::EndChild();
+    return hit;
 }
 
 bool Gw2Ui::BeginChild(const char *id, ImVec2 size, bool border, ImGuiWindowFlags flags)

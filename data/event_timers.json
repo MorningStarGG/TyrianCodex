@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-10-11T17:54:21+00:00",
+  "generatedAt": "2026-12-17T02:11:44+00:00",
   "sources": {
     "eventtable_events.json": "https://files.estreya.de/blish-hud/event-table/v1/events.json",
     "gw2timer_chains.js": "https://raw.githubusercontent.com/Drant/GW2Timer/gh-pages/data/chains.js",
@@ -9,7 +9,7 @@
   },
   "scheduleCoverage": {
     "source": "Widget:Event timer/data.json",
-    "revision": 3198874,
+    "revision": 3217039,
     "verified": [
       {
         "title": "Kill Admiral Taidha Covington",
@@ -117,7 +117,7 @@
         "title": "Sandstorm!",
         "mapId": 988,
         "row": "lws2-dt",
-        "revision": 3120062
+        "revision": 3221806
       },
       {
         "title": "Night and the Enemy",
@@ -135,13 +135,13 @@
         "title": "Battle in Tarir",
         "mapId": 1043,
         "row": "hot-ab",
-        "revision": 3144995
+        "revision": 3221790
       },
       {
         "title": "Battle in Tarir",
         "mapId": 1043,
         "row": "hot-ab",
-        "revision": 3144995
+        "revision": 3221790
       },
       {
         "title": "King of the Jungle",
@@ -165,19 +165,19 @@
         "title": "White Mantle Control: Saidra's Haven",
         "mapId": 1185,
         "row": "lws3-ld",
-        "revision": 3066816
+        "revision": 3221813
       },
       {
         "title": "White Mantle Control: New Loamhurst",
         "mapId": 1185,
         "row": "lws3-ld",
-        "revision": 3066814
+        "revision": 3221811
       },
       {
         "title": "White Mantle Control: Noran's Homestead",
         "mapId": 1185,
         "row": "lws3-ld",
-        "revision": 3130055
+        "revision": 3221812
       },
       {
         "title": "Casino Blitz",
@@ -213,13 +213,13 @@
         "title": "Maws of Torment",
         "mapId": 1226,
         "row": "pof-td",
-        "revision": 3070347
+        "revision": 3227783
       },
       {
         "title": "Junundu Rising",
         "mapId": 1226,
         "row": "pof-td",
-        "revision": 3074204
+        "revision": 3221805
       },
       {
         "title": "Serpents' Ire",
@@ -267,25 +267,25 @@
         "title": "Ceremony of the Sacred Flame",
         "mapId": 1330,
         "row": "lws5-gv",
-        "revision": 3168622
+        "revision": 3221792
       },
       {
         "title": "The Haunting of Doomlore Shrine",
         "mapId": 1330,
         "row": "lws5-gv",
-        "revision": 3066848
+        "revision": 3221801
       },
       {
         "title": "The Ooze Pit Trials",
         "mapId": 1330,
         "row": "lws5-gv",
-        "revision": 3066845
+        "revision": 3221802
       },
       {
         "title": "A Concert for the Ages",
         "mapId": 1330,
         "row": "lws5-gv",
-        "revision": 3152839
+        "revision": 3221789
       },
       {
         "title": "Champion of the Ice Dragon",
@@ -297,19 +297,19 @@
         "title": "Storms of Winter",
         "mapId": 1343,
         "row": "lws5-bm",
-        "revision": 3106565
+        "revision": 3221799
       },
       {
         "title": "Storms of Winter",
         "mapId": 1343,
         "row": "lws5-bm",
-        "revision": 3106565
+        "revision": 3221799
       },
       {
         "title": "Storms of Winter",
         "mapId": 1343,
         "row": "lws5-bm",
-        "revision": 3106565
+        "revision": 3221799
       },
       {
         "title": "Aetherblade Assault",
@@ -357,7 +357,7 @@
         "title": "Unlocking the Wizard's Tower",
         "mapId": 1510,
         "row": "soto-sa",
-        "revision": 3066900
+        "revision": 3221803
       },
       {
         "title": "Skyscale Target Practice in the Wizard's Tower",
@@ -369,13 +369,13 @@
         "title": "Wizard's Tower: Fly by Night",
         "mapId": null,
         "row": "soto-wt",
-        "revision": 3066925
+        "revision": 3219589
       },
       {
         "title": "The Defense of Amnytas",
         "mapId": 1517,
         "row": "soto-am",
-        "revision": 3174838
+        "revision": 3221800
       },
       {
         "title": "Of Mists and Monsters",
@@ -393,37 +393,37 @@
         "title": "Hammerhart Rumble!",
         "mapId": 1595,
         "row": "voe-ss",
-        "revision": 3194758
+        "revision": 3221796
       },
       {
         "title": "Secrets of the Weald",
         "mapId": 1593,
         "row": "voe-sw",
-        "revision": 3120751
+        "revision": 3221797
       },
       {
         "title": "Depths of Cruelty",
         "mapId": 1633,
         "row": "voe-lh",
-        "revision": 3211725
+        "revision": 3221795
       },
       {
         "title": "The Twisted Marionette",
         "mapId": 1370,
         "row": "public-eotn",
-        "revision": 3199215
+        "revision": 3221810
       },
       {
         "title": "The Battle For Lion's Arch",
         "mapId": 1370,
         "row": "public-eotn",
-        "revision": 3190461
+        "revision": 3221816
       },
       {
         "title": "Dragonstorm",
         "mapId": 1370,
         "row": "public-eotn",
-        "revision": 3208861
+        "revision": 3221782
       },
       {
         "title": "The Tower of Nightmares (meta event)",
@@ -441,13 +441,13 @@
         "title": "Convergence: Nexus of Eternity",
         "mapId": 1627,
         "row": "public-con",
-        "revision": 3210923
+        "revision": 3227202
       },
       {
         "title": "Labyrinthine Skiffs: A race is starting soon!",
         "mapId": null,
         "row": "festival-lc",
-        "revision": 3188572
+        "revision": 3221785
       },
       {
         "title": "Participate in the treasure hunt!",
@@ -465,7 +465,7 @@
         "title": "Fishing Tournament Sign-Up",
         "mapId": null,
         "row": "festival-lc",
-        "revision": 3066885
+        "revision": 3221808
       },
       {
         "title": "Flying Dolyak: Reach the finish line!",
@@ -501,7 +501,7 @@
         "title": "Your Mad King says...",
         "mapId": null,
         "row": "festival-ha",
-        "revision": 3121769
+        "revision": 3221814
       }
     ],
     "unresolved": [
@@ -509,7 +509,7 @@
         "title": "Shackles of the Ancients",
         "mapId": 1622,
         "reason": "Wiki marks the current schedule incorrect after the game update",
-        "revision": 3209318
+        "revision": 3221798
       }
     ]
   },
@@ -528,13 +528,13 @@
     "notes": "Weak and low-confidence wiki matches stay in reports/event_timer_review.json until reviewed."
   },
   "totals": {
-    "timedEvents": 113,
-    "mapTimedEvents": 113,
+    "timedEvents": 111,
+    "mapTimedEvents": 111,
     "globalTimers": 0,
     "cycles": 10,
     "pvp": 4,
     "unscheduledChains": 15,
-    "reviewTimed": 7,
+    "reviewTimed": 10,
     "reviewUnscheduled": 4
   },
   "eventsByMapId": {
@@ -633,12 +633,10 @@
     "988": [
       "crash site|988|meta",
       "devourer bloodstone crazed|988|meta",
-      "dry top q1|nomap|meta",
       "sandstorm|988|meta"
     ],
     "1041": [
       "advancing on the blighting towers|1041|meta",
-      "assault|1041|meta",
       "world_boss|1041|90,210,330,450,570,690,810,930,1050,1170,1290,1410"
     ],
     "1042": [
@@ -684,7 +682,7 @@
       "doppelganger|1228|meta"
     ],
     "1248": [
-      "forged|1248|meta",
+      "forged with fire|1248|meta",
       "serpents ire|1248|meta"
     ],
     "1263": [
@@ -782,7 +780,6 @@
     ],
     "51": [
       "gw2timer_unscheduled|Balthazar_C|51",
-      "gw2timer_unscheduled|Balthazar_N|51",
       "gw2timer_unscheduled|Balthazar|51",
       "gw2timer_unscheduled|Eye|51"
     ],
@@ -790,6 +787,9 @@
       "gw2timer_unscheduled|Arah|62",
       "gw2timer_unscheduled|Grenth|62",
       "gw2timer_unscheduled|Melandru|62"
+    ],
+    "65": [
+      "gw2timer_unscheduled|Lyssa|65"
     ],
     "1165": [
       "gw2timer_unscheduled|Hablion|1165",
@@ -937,7 +937,7 @@
         "eventNames": []
       },
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874,
+      "scheduleRevision": 3217039,
       "continent": [
         44145,
         29194
@@ -1038,7 +1038,7 @@
         30336
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "world_boss|17|90,270,450,630,810,990,1170,1350",
@@ -1129,7 +1129,7 @@
         26414
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "plains of ashford|19|meta",
@@ -1233,7 +1233,7 @@
         "eventNames": []
       },
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874,
+      "scheduleRevision": 3217039,
       "continent": [
         59896,
         30719
@@ -1324,7 +1324,7 @@
         29268
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "kessex hills|23|meta",
@@ -1491,7 +1491,7 @@
         "eventNames": []
       },
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874,
+      "scheduleRevision": 3217039,
       "continent": [
         48089,
         29884
@@ -1652,7 +1652,7 @@
         28867
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "world_boss|25|140,500,860,1220",
@@ -1731,7 +1731,7 @@
         28807
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "dredgehaunt cliffs|26|festival",
@@ -1840,7 +1840,7 @@
         31898
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "lornar s pass|27|festival",
@@ -1949,7 +1949,7 @@
         30480
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "wayfarer foothills|28|festival",
@@ -2058,7 +2058,7 @@
         29751
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "wayfarer foothills|28|meta",
@@ -2162,7 +2162,7 @@
         "eventNames": []
       },
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874,
+      "scheduleRevision": 3217039,
       "continent": [
         55448,
         29751
@@ -2265,7 +2265,7 @@
         29098
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "world_boss|29|20,380,740,1100",
@@ -2344,7 +2344,7 @@
         35949
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "world_boss|30|150,330,510,690,870,1050,1230,1410",
@@ -2434,7 +2434,7 @@
         25884
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "snowden drifts|31|festival",
@@ -2543,7 +2543,7 @@
         28147
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "snowden drifts|31|meta",
@@ -3086,7 +3086,7 @@
         "eventNames": []
       },
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874,
+      "scheduleRevision": 3217039,
       "continent": [
         42869,
         34533
@@ -3185,7 +3185,7 @@
         32965
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "metrica province|35|meta",
@@ -3289,7 +3289,7 @@
         "eventNames": []
       },
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874,
+      "scheduleRevision": 3217039,
       "continent": [
         40758,
         35413
@@ -3390,7 +3390,7 @@
         33722
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "shark bloodstone crazed|39|meta",
@@ -3639,7 +3639,7 @@
         39300
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "world_boss|39|30,210,390,570,750,930,1110,1290",
@@ -3732,7 +3732,7 @@
         39515
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "mad king says|50|festival",
@@ -3824,7 +3824,7 @@
         31223
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "world_boss|53|0,180,420,690,960,1140",
@@ -3909,7 +3909,7 @@
         38361
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "brisban wildlands|54|meta",
@@ -4057,7 +4057,7 @@
         34072
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "world_boss|73|0,180,360,540,720,900,1080,1260",
@@ -4144,7 +4144,7 @@
         33772
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "dragonstorm|807|meta",
@@ -4219,7 +4219,7 @@
         21795
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "battle for lion s arch|807|meta",
@@ -4294,7 +4294,7 @@
         21795
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "tower of nightmares|807|meta",
@@ -4375,7 +4375,7 @@
         21795
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "world_boss|873|120,360,630,900,1080,1380",
@@ -4463,7 +4463,7 @@
         36792
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "southsun cove|873|meta",
@@ -4567,7 +4567,7 @@
         "eventNames": []
       },
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874,
+      "scheduleRevision": 3217039,
       "continent": [
         46364,
         36070
@@ -4653,7 +4653,7 @@
         39109
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "dolyak race|922|festival",
@@ -4735,7 +4735,7 @@
         39109
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "skiff race|922|festival",
@@ -4818,7 +4818,7 @@
         39109
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "treasure hunt|922|festival",
@@ -4900,7 +4900,7 @@
         39109
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "skimmer race|922|festival",
@@ -4982,14 +4982,14 @@
         39109
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
-      "key": "dry top q1|nomap|meta",
-      "name": "Dry Top",
-      "subtitle": "Dry Top Q1",
-      "category": "dry_top",
-      "suggestedCategory": "public_instance",
+      "key": "crash site|988|meta",
+      "name": "Crash Site",
+      "subtitle": "",
+      "category": "meta",
+      "suggestedCategory": "meta",
       "mapIds": [
         988
       ],
@@ -5001,15 +5001,19 @@
       ],
       "level": null,
       "effectiveLevel": {
-        "source": "unknown",
-        "min": null,
-        "max": null,
-        "label": "",
-        "bucket": "unknown"
+        "source": "tyriancodex_map",
+        "min": 80,
+        "max": 80,
+        "label": "80",
+        "bucket": "80"
       },
-      "wikiLevel": null,
-      "waypoint": "[&BIgHAAA=]",
-      "waypointSource": "map_central",
+      "wikiLevel": {
+        "min": 80,
+        "max": 80,
+        "label": "80"
+      },
+      "waypoint": "[&BIAHAAA=]",
+      "waypointSource": "source",
       "scheduleMinutes": [
         0,
         15,
@@ -5158,135 +5162,6 @@
         "23:15",
         "23:30"
       ],
-      "durationMinutes": 600,
-      "wiki": "https://wiki.guildwars2.com/wiki/Dry_Top",
-      "wikiTitle": "Dry Top",
-      "wikiUrl": "https://wiki.guildwars2.com/wiki/Dry_Top",
-      "wikiClassification": "public_instance_or_timer",
-      "wikiConfidence": "medium",
-      "description": "",
-      "sections": {},
-      "sources": [
-        "gw2timer"
-      ],
-      "sourceHints": {
-        "titles": [
-          "Dry Top Q1"
-        ],
-        "aliases": [
-          "DryTop_0"
-        ],
-        "eventNames": [
-          "Prevent skritt from stealing supplies.",
-          "Escort Rustbucket to the repair station.",
-          "Clear the jungle tendril and its roots.",
-          "Protect the Maguuma Shaman as she casts a spell to cleanse the oasis.",
-          "Protect crash victims from encroaching vines.",
-          "Defeat Three-Toed Tootsie.",
-          "Race against the Inquest to collect crystal shards for the Zephyrites.",
-          "Gather insect parts from nearby beetles.",
-          "Drive the Mordrem away from the vine bridge planting area.",
-          "Shut down the Inquest experimentation into Aspect crystals.",
-          "Defeat the light-infused Inquest golem blocking passage to the ley line hub.",
-          "Challenge and spar with Nochtli.",
-          "Slay the colocal queen.",
-          "Protect Serene as she recovers crystals lost in the crash.",
-          "Rescue the captive Zephyrites.",
-          "Defeat the champion N4-SR before the Inquest can lock down their base.",
-          "Defeat the Inquest's experimental Aspect suit.",
-          "Clear out the Mordrem infesting the ley line hub.",
-          "Clear Prosperity of jungle tendrils and Mordrem.",
-          "Defend the kite basket of supplies from the Inquest.",
-          "Rescue injured Zephyrites from the Inquest inside the mine and escort them outside."
-        ]
-      },
-      "continent": [
-        37731,
-        32727
-      ]
-    },
-    {
-      "key": "crash site|988|meta",
-      "name": "Crash Site",
-      "subtitle": "",
-      "category": "meta",
-      "suggestedCategory": "meta",
-      "mapIds": [
-        988
-      ],
-      "mapNames": [
-        "Dry Top"
-      ],
-      "tyrianCodexZones": [
-        "Dry Top"
-      ],
-      "level": null,
-      "effectiveLevel": {
-        "source": "tyriancodex_map",
-        "min": 80,
-        "max": 80,
-        "label": "80",
-        "bucket": "80"
-      },
-      "wikiLevel": {
-        "min": 80,
-        "max": 80,
-        "label": "80"
-      },
-      "waypoint": "[&BIAHAAA=]",
-      "waypointSource": "source",
-      "scheduleMinutes": [
-        0,
-        60,
-        120,
-        180,
-        240,
-        300,
-        360,
-        420,
-        480,
-        540,
-        600,
-        660,
-        720,
-        780,
-        840,
-        900,
-        960,
-        1020,
-        1080,
-        1140,
-        1200,
-        1260,
-        1320,
-        1380
-      ],
-      "schedule": [
-        "00:00",
-        "01:00",
-        "02:00",
-        "03:00",
-        "04:00",
-        "05:00",
-        "06:00",
-        "07:00",
-        "08:00",
-        "09:00",
-        "10:00",
-        "11:00",
-        "12:00",
-        "13:00",
-        "14:00",
-        "15:00",
-        "16:00",
-        "17:00",
-        "18:00",
-        "19:00",
-        "20:00",
-        "21:00",
-        "22:00",
-        "23:00"
-      ],
       "durationMinutes": 40,
       "wiki": "https://wiki.guildwars2.com/wiki/Crash_Site_(meta_event)",
       "wikiTitle": "Crash Site (meta event)",
@@ -5300,7 +5175,8 @@
         "Dynamic events": "Dry Top/event table A new event occurs every 5 minutes. Completing events will raise the Favor of the Zephyrites, up to a maximum of Tier 6. At xx:00, xx:15, and xx:30 Clear the jungle tendril and its roots - (Prospect Valley) Race against the Inquest to collect crystal shards for the Zephyrites Defeat Three-Toed Tootsie Protect the Maguuma Shaman as she casts a spell to cleanse the oasis Clear the jungle tendril and its roots - (Uplands Oasis) Protect crash victims from encroaching vines Escort Rustbucket to the repair station Prevent skritt from stealing supplies At xx:05, xx:20, and xx:35 Challenge and spar with Nochtli Slay the colocal queen Rescue the captive Zephyrites Success: Defeat..."
       },
       "sources": [
-        "eventtable"
+        "eventtable",
+        "gw2timer"
       ],
       "sourceHints": {
         "titles": [],
@@ -5408,8 +5284,7 @@
       },
       "sources": [
         "eventtable",
-        "gw2timer",
-        "gw2timer_timeline"
+        "gw2timer"
       ],
       "sourceHints": {
         "titles": [],
@@ -5421,7 +5296,7 @@
         33089
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "devourer bloodstone crazed|988|meta",
@@ -5759,91 +5634,7 @@
         36232
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
-    },
-    {
-      "key": "assault|1041|meta",
-      "name": "Aetherblade Assault",
-      "subtitle": "Assault",
-      "category": "timeline",
-      "suggestedCategory": "meta",
-      "mapIds": [
-        1041
-      ],
-      "mapNames": [
-        "Dragon's Stand"
-      ],
-      "tyrianCodexZones": [
-        "Dragon's Stand"
-      ],
-      "level": null,
-      "effectiveLevel": {
-        "source": "tyriancodex_map",
-        "min": 80,
-        "max": 80,
-        "label": "80",
-        "bucket": "80"
-      },
-      "wikiLevel": {
-        "min": 80,
-        "max": 80,
-        "label": "80"
-      },
-      "waypoint": "[&BC4IAAA=]",
-      "waypointSource": "map_central",
-      "scheduleMinutes": [
-        90,
-        210,
-        330,
-        450,
-        570,
-        690,
-        810,
-        930,
-        1050,
-        1170,
-        1290,
-        1410
-      ],
-      "schedule": [
-        "01:30",
-        "03:30",
-        "05:30",
-        "07:30",
-        "09:30",
-        "11:30",
-        "13:30",
-        "15:30",
-        "17:30",
-        "19:30",
-        "21:30",
-        "23:30"
-      ],
-      "durationMinutes": 30,
-      "wiki": "https://wiki.guildwars2.com/wiki/Aetherblade_Assault",
-      "wikiTitle": "Aetherblade Assault",
-      "wikiUrl": "https://wiki.guildwars2.com/wiki/Aetherblade_Assault",
-      "wikiClassification": "meta_event",
-      "wikiConfidence": "high",
-      "description": "Aetherblade Assault is a level 80 meta event that occurs in Seitung Province. Villages on the northern shore are being pillaged by the Aetherblades and the allied forces are attempting to stop them. During the meta, a Catch-Up Cannon (marked as \"Jade cannon\" on the map) located just North-West of...",
-      "sections": {
-        "Dynamic events": "The Aetherblades are currently taking a break to strategize. The allied forces are are preparing an assault on the Aetherblades Preparation time remaining: 02:00 The allied forces are currently fighting the Aetherblades Time until Aetherblade fortifications finish: 20:00 Shinota Shore Assault The Shinota Shore Team is dealing with Aetherblade looting The Shinota Shore Team has moved to assault the Aetherblade cannons The Shinota Shore Team is currently fighting the zone's leader Success: Shinota Shore Team has succeeded in clearing out the Aetherblades Fail: The Aetherblades have fortified the surrounding area Haiju Plains Assault The Haiju Plains Team is dealing with Aetherblade looting...",
-        "Event schedule": "eod-sp"
-      },
-      "sources": [
-        "gw2timer_timeline"
-      ],
-      "sourceHints": {
-        "titles": [],
-        "aliases": [],
-        "eventNames": []
-      },
-      "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874,
-      "continent": [
-        36205,
-        36974
-      ]
+      "scheduleRevision": 3217039
     },
     {
       "key": "night and the enemy|1042|meta",
@@ -5926,7 +5717,7 @@
         31785
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "securing verdant brink|1042|meta",
@@ -6100,7 +5891,7 @@
         33966
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "battle in tarir|1043|meta",
@@ -6184,7 +5975,7 @@
         34591
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "defending tarir|1043|meta",
@@ -6510,7 +6301,7 @@
         35516
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "chak gerent|1045|meta",
@@ -6594,7 +6385,7 @@
         35516
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "world_boss|1052|105,225,345,465,585,705,825,945,1065,1185,1305,1425",
@@ -6691,7 +6482,7 @@
         31785
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "wyvern bloodstone crazed|1052|meta",
@@ -6844,10 +6635,10 @@
     },
     {
       "key": "night|1052|meta",
-      "name": "Night and the Enemy",
+      "name": "Wizard's Tower: Fly by Night",
       "subtitle": "Night",
       "category": "timeline",
-      "suggestedCategory": "meta",
+      "suggestedCategory": "timeline",
       "mapIds": [
         1052
       ],
@@ -6865,53 +6656,45 @@
         "label": "80",
         "bucket": "80"
       },
-      "wikiLevel": {
-        "min": 80,
-        "max": 80,
-        "label": "80"
-      },
-      "waypoint": "[&BO8HAAA=]",
-      "waypointSource": "wiki_name",
+      "wikiLevel": null,
+      "waypoint": "[&BAgIAAA=]",
+      "waypointSource": "map_central",
       "scheduleMinutes": [
-        10,
-        130,
-        250,
-        370,
-        490,
-        610,
-        730,
-        850,
-        970,
-        1090,
-        1210,
-        1330
+        115,
+        235,
+        355,
+        475,
+        595,
+        715,
+        835,
+        955,
+        1075,
+        1195,
+        1315,
+        1435
       ],
       "schedule": [
-        "00:10",
-        "02:10",
-        "04:10",
-        "06:10",
-        "08:10",
-        "10:10",
-        "12:10",
-        "14:10",
-        "16:10",
-        "18:10",
-        "20:10",
-        "22:10"
+        "01:55",
+        "03:55",
+        "05:55",
+        "07:55",
+        "09:55",
+        "11:55",
+        "13:55",
+        "15:55",
+        "17:55",
+        "19:55",
+        "21:55",
+        "23:55"
       ],
-      "durationMinutes": 20,
-      "wiki": "https://wiki.guildwars2.com/wiki/Night_and_the_Enemy",
-      "wikiTitle": "Night and the Enemy",
-      "wikiUrl": "https://wiki.guildwars2.com/wiki/Night_and_the_Enemy",
-      "wikiClassification": "map_meta",
-      "wikiConfidence": "high",
-      "description": "Night and the Enemy is a map meta event that occurs in Verdant Brink during the night cycle. It involves securing the various Pact rally points and upgrading them, while fending off Mordrem assaults until morning as well as defeating various bosses that appear at night.",
-      "sections": {
-        "Dynamic events": "Ground assault Rally stranded troops, gather Pact supplies, and defend Pact rally points against Mordrem advancement. Rally stranded troops, gather Pact supplies, and defend Pact rally points against the Mordrem. (Jaka Itzel rally points only) Drive the Mordrem out of the primary Pact rally point so that war efforts can continue. (if primary rally point captured) Verdant Brink: Security Level One/Two/Three/Maximum Jaka Itzel rally points controlled: x Noble Crash Site rally points controlled: x Ordnance Corps rally points controlled: x Pact encampment rally points controlled: x Sylvari Pact Rally Points Controlled: x Time until daybreak: 45:00 Escort the Pact soldier to the nearest rally...",
-        "Event schedule": "hot-vb",
-        "Walkthrough": "During the night, events are focused on building up and defending rally points, and later slaying the bosses in the canopy. Maintaining control of rally points around an outpost during the three defense waves which occur during the first half of the night is critical for map meta-event progression. Once the Pact Choppers descend halfway through the night (20:30 left on the timer until daybreak), bosses appear in the canopy, one corresponding to each outpost; see the table below for how to reach them. Along with defense of rally points, killing all the bosses is critical for progressing the map meta-event to tier 4 as these two event types contribute the most to increasing the night-time..."
-      },
+      "durationMinutes": 25,
+      "wiki": "https://wiki.guildwars2.com/wiki/Wizard's_Tower:_Fly_by_Night",
+      "wikiTitle": "Wizard's Tower: Fly by Night",
+      "wikiUrl": "https://wiki.guildwars2.com/wiki/Wizard's_Tower:_Fly_by_Night",
+      "wikiClassification": "timer_page",
+      "wikiConfidence": "medium",
+      "description": "",
+      "sections": {},
       "sources": [
         "gw2timer_timeline"
       ],
@@ -6920,12 +6703,12 @@
         "aliases": [],
         "eventNames": []
       },
-      "continent": [
-        34083,
-        32201
-      ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039,
+      "continent": [
+        35166,
+        31785
+      ]
     },
     {
       "key": "new loamhurst|1185|meta",
@@ -7009,7 +6792,7 @@
         27238
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "saidra s haven|1185|meta",
@@ -7093,7 +6876,7 @@
         27002
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "lake doric loamhurst queenslayer|1185|meta",
@@ -7367,7 +7150,7 @@
         25711
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "choya pinata|1210|meta",
@@ -7532,7 +7315,7 @@
         43743
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "buried treasure|1211|meta",
@@ -7624,7 +7407,7 @@
         42149
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "junundu rising|1226|meta",
@@ -7732,7 +7515,7 @@
         51140
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "maws of torment|1226|meta",
@@ -7798,7 +7581,7 @@
       "wikiUrl": "https://wiki.guildwars2.com/wiki/Maws_of_Torment",
       "wikiClassification": "meta_event",
       "wikiConfidence": "high",
-      "description": "Maws of Torment is a meta event that takes place in The Ruptured Heart and The Ruination within The Desolation, and involves assisting the Order of Shadows to close three portals to the realm of the Forged, at the Western, Northern and Eastern Maw gates around the The Mouth of Torment.",
+      "description": "Maws of Torment is a meta event that takes place in The Ruptured Heart and The Ruination within The Desolation, and involves assisting the Order of Shadows to close three Forged portals to the Realm of Torment, at the Western, Northern and Eastern Maw gates around the The Mouth of Torment.",
       "sections": {
         "Event schedule": "The events occur on the hour every 2 hours (the odd hours for UTC server time). Closest waypoint is The Darklands Waypoint to the north. During the assault, three Shadow demolitionists in The Ruination will need to be escorted into The Ruptured Heart simultaneously: shieldDemolitionist Sola to the Western Maw to destroy the West Realm Portal shieldDemolitionist Afia to the Northern Maw to destroy the North Realm Portal shieldDemolitionist Folke to the Eastern Maw to destroy the East Realm Portal pof-td",
         "Dynamic events": "(On map reset) The Ruptured Heart is quiet. Forged realm portals have been spotted near the Ruptured Heart. Shadow demolitionists are preparing to assault realm portals. Forged defenses are weakening. Weaken West Maw defenses for the demolitionist assault Weaken North Maw defenses for the demolitionist assault Weaken East Maw defenses for the demolitionist assault Shadow demolitionists are assaulting forged realm portals. Assist in the attempt. Help destroy the West Realm Portal Help destroy the North Realm Portal Help destroy the East Realm Portal With the destruction of the realm portals, a Legendary Forged Demolisher has appeared outside of Torment's Watch! Defeat the Legendary Forged..."
@@ -7816,7 +7599,7 @@
         50521
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "junundu|1226|meta",
@@ -7962,7 +7745,115 @@
         45581
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
+    },
+    {
+      "key": "forged with fire|1248|meta",
+      "name": "Forged with Fire",
+      "subtitle": "",
+      "category": "meta",
+      "suggestedCategory": "meta",
+      "mapIds": [
+        1248
+      ],
+      "mapNames": [
+        "Domain of Vabbi"
+      ],
+      "tyrianCodexZones": [
+        "Domain of Vabbi"
+      ],
+      "level": null,
+      "effectiveLevel": {
+        "source": "tyriancodex_map",
+        "min": 80,
+        "max": 80,
+        "label": "80",
+        "bucket": "80"
+      },
+      "wikiLevel": {
+        "min": 80,
+        "max": 80,
+        "label": "80"
+      },
+      "waypoint": "[&BEoKAAA=]",
+      "waypointSource": "source",
+      "scheduleMinutes": [
+        0,
+        60,
+        120,
+        180,
+        240,
+        300,
+        360,
+        420,
+        480,
+        540,
+        600,
+        660,
+        720,
+        780,
+        840,
+        900,
+        960,
+        1020,
+        1080,
+        1140,
+        1200,
+        1260,
+        1320,
+        1380
+      ],
+      "schedule": [
+        "00:00",
+        "01:00",
+        "02:00",
+        "03:00",
+        "04:00",
+        "05:00",
+        "06:00",
+        "07:00",
+        "08:00",
+        "09:00",
+        "10:00",
+        "11:00",
+        "12:00",
+        "13:00",
+        "14:00",
+        "15:00",
+        "16:00",
+        "17:00",
+        "18:00",
+        "19:00",
+        "20:00",
+        "21:00",
+        "22:00",
+        "23:00"
+      ],
+      "durationMinutes": 30,
+      "wiki": "https://wiki.guildwars2.com/wiki/Forged_with_Fire",
+      "wikiTitle": "Forged with Fire",
+      "wikiUrl": "https://wiki.guildwars2.com/wiki/Forged_with_Fire",
+      "wikiClassification": "meta_event",
+      "wikiConfidence": "high",
+      "description": "Forged with Fire is a meta event that takes place in The Foundry on the western edge of Domain of Vabbi. Players must escort an Awakened Commander to take down Priests of Balthazar powering cannonades. After defeating the cannonades, you must kill a Champion Forged Officer, who then summons...",
+      "sections": {
+        "Dynamic events": "The Forged have a strong presence within the Foundry. Priests of Balthazar have begun powering up Forged cannonades within the Foundry. Defeat the Priests of Balthazar powering up the Forged cannonades, and then destroy the cannonades A Forged commander is attempting to hold control of the Foundry. Defeat the Champion Forged Commander Tegon and Temar, the Legendary Forged Hounds, have been summoned to the Foundry. Defeat the Legendary Forged Hounds The Legendary Forged Hounds have been defeated. The Forged commander has temporarily retreated.",
+        "Event schedule": "pof-dv"
+      },
+      "sources": [
+        "eventtable"
+      ],
+      "sourceHints": {
+        "titles": [],
+        "aliases": [],
+        "eventNames": []
+      },
+      "continent": [
+        65112,
+        54720
+      ],
+      "scheduleSource": "gw2wiki",
+      "scheduleRevision": 3217039
     },
     {
       "key": "serpents ire|1248|meta",
@@ -8056,116 +7947,7 @@
         53931
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
-    },
-    {
-      "key": "forged|1248|meta",
-      "name": "Forged with Fire",
-      "subtitle": "Forged",
-      "category": "timeline",
-      "suggestedCategory": "meta",
-      "mapIds": [
-        1248
-      ],
-      "mapNames": [
-        "Domain of Vabbi"
-      ],
-      "tyrianCodexZones": [
-        "Domain of Vabbi"
-      ],
-      "level": null,
-      "effectiveLevel": {
-        "source": "tyriancodex_map",
-        "min": 80,
-        "max": 80,
-        "label": "80",
-        "bucket": "80"
-      },
-      "wikiLevel": {
-        "min": 80,
-        "max": 80,
-        "label": "80"
-      },
-      "waypoint": "[&BEoKAAA=]",
-      "waypointSource": "source",
-      "scheduleMinutes": [
-        0,
-        60,
-        120,
-        180,
-        240,
-        300,
-        360,
-        420,
-        480,
-        540,
-        600,
-        660,
-        720,
-        780,
-        840,
-        900,
-        960,
-        1020,
-        1080,
-        1140,
-        1200,
-        1260,
-        1320,
-        1380
-      ],
-      "schedule": [
-        "00:00",
-        "01:00",
-        "02:00",
-        "03:00",
-        "04:00",
-        "05:00",
-        "06:00",
-        "07:00",
-        "08:00",
-        "09:00",
-        "10:00",
-        "11:00",
-        "12:00",
-        "13:00",
-        "14:00",
-        "15:00",
-        "16:00",
-        "17:00",
-        "18:00",
-        "19:00",
-        "20:00",
-        "21:00",
-        "22:00",
-        "23:00"
-      ],
-      "durationMinutes": 30,
-      "wiki": "https://wiki.guildwars2.com/wiki/Forged_with_Fire",
-      "wikiTitle": "Forged with Fire",
-      "wikiUrl": "https://wiki.guildwars2.com/wiki/Forged_with_Fire",
-      "wikiClassification": "meta_event",
-      "wikiConfidence": "high",
-      "description": "Forged with Fire is a meta event that takes place in The Foundry on the western edge of Domain of Vabbi. Players must escort an Awakened Commander to take down Priests of Balthazar powering cannonades. After defeating the cannonades, you must kill a Champion Forged Officer, who then summons...",
-      "sections": {
-        "Dynamic events": "The Forged have a strong presence within the Foundry. Priests of Balthazar have begun powering up Forged cannonades within the Foundry. Defeat the Priests of Balthazar powering up the Forged cannonades, and then destroy the cannonades A Forged commander is attempting to hold control of the Foundry. Defeat the Champion Forged Commander Tegon and Temar, the Legendary Forged Hounds, have been summoned to the Foundry. Defeat the Legendary Forged Hounds The Legendary Forged Hounds have been defeated. The Forged commander has temporarily retreated.",
-        "Event schedule": "pof-dv"
-      },
-      "sources": [
-        "eventtable",
-        "gw2timer_timeline"
-      ],
-      "sourceHints": {
-        "titles": [],
-        "aliases": [],
-        "eventNames": []
-      },
-      "continent": [
-        65112,
-        54720
-      ],
-      "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "istan palawadan|1263|meta",
@@ -8257,7 +8039,7 @@
         61963
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "dangerous prey|1301|meta",
@@ -8341,7 +8123,7 @@
         59142
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "death branded shatterer|1301|meta",
@@ -8426,7 +8208,7 @@
         57861
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "shatterer|1301|meta",
@@ -8495,7 +8277,7 @@
         "eventNames": []
       },
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874,
+      "scheduleRevision": 3217039,
       "continent": [
         64762,
         59142
@@ -8583,7 +8365,7 @@
         37408
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "thunderhead keep|1310|meta",
@@ -8667,7 +8449,7 @@
         35778
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "a concert for the ages|1330|meta",
@@ -8736,7 +8518,7 @@
       "description": "A Concert for the Ages is a level 80 meta event that occurs in The Crag in Grothmar Valley and rewards an Iron Legion Key. Help ensure Metal Legion's show goes smoothly, and don't forget to enjoy yourself!",
       "sections": {
         "Event schedule": "The concert starts at 20:00 Tyrian Time (dusk) at the Blood Stand Stage in The Crag, east of Wardowns Waypoint. lws5-gv",
-        "Events": "The concert stage is quiet for now. The show will start at sundown. Preparations are being made for the concert. The show starts at sundown. A Concert for the Ages (event) Mini events at random: Break up the fight! Catch the leaping charr! Charge the amp! Charge the amps! Cheer! Cover for injured dancers! Defeat the powerful spark! Hit the firework targets! Jump in the mosh pit! Jump in the mosh pits! Kill the sparks! Pump up the crowd! Repair the faulty wires! Run the perimeter! Salute! Stop the amp from blowing! Stop the haywire concert finale! The concert has concluded for the night.",
+        "Events": "performing on the Blood Stand Stage.]] , lighting up the The Crag.]] The concert stage is quiet for now. The show will start at sundown. Preparations are being made for the concert. The show starts at sundown. A Concert for the Ages (event) Mini events at random: Break up the fight! Catch the leaping charr! Charge the amp! Charge the amps! Cheer! Cover for injured dancers! Defeat the powerful spark! Hit the firework targets! Jump in the mosh pit! Jump in the mosh pits! Kill the sparks! Pump up the crowd! Repair the faulty wires! Run the perimeter! Salute! Stop the amp from blowing! Stop the haywire concert finale! The concert has concluded for the night.",
         "Walkthrough": "Shortly before the beginning of the concert, players are asked to keep the crowd focused on the show. This can be achieved by completing the various mini events (see below) that spawn rapidly and randomly during each of the three songs. It is also advised to defeat any Crazed Fans that appear, since they will try to down the individual band members, removing their line from the audio. The band members can be healed to prevent them from getting downed. The \"boss\" of the event is Pyrotorrick, who appears on stage near the end of the final song. === Mini Events ==="
       },
       "sources": [
@@ -8752,7 +8534,7 @@
         19612
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "ceremony of the sacred flame|1330|meta",
@@ -8838,7 +8620,7 @@
         18848
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "the haunting of doomlore shrine|1330|meta",
@@ -8922,7 +8704,7 @@
         18513
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "the ooze pit trials|1330|meta",
@@ -9007,7 +8789,7 @@
         19612
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "drakkar the ice dragon s champion|1343|meta",
@@ -9091,7 +8873,7 @@
         17815
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "defend jora s keep|1343|meta",
@@ -9176,7 +8958,7 @@
         18319
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "the twisted marionette|807|meta",
@@ -9253,7 +9035,7 @@
         21795
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "twisted marionette|27|meta",
@@ -9336,7 +9118,7 @@
         21795
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "jade maw|1422|meta",
@@ -9444,7 +9226,7 @@
         102383
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "preparations|1422|meta",
@@ -9575,7 +9357,7 @@
         102383
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "the battle for the jade sea|1422|meta",
@@ -9660,7 +9442,7 @@
         102383
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "maw|1422|meta",
@@ -9805,7 +9587,7 @@
         99438
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "aetherblade|1442|meta",
@@ -9890,7 +9672,7 @@
         101452
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "aspenwood|1452|meta",
@@ -9974,7 +9756,7 @@
         102107
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "gang|1452|meta",
@@ -10060,7 +9842,7 @@
         102714
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "target practice|1509|meta",
@@ -10137,7 +9919,7 @@
         22231
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "fly by night|1509|meta",
@@ -10214,7 +9996,7 @@
         22231
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "unlocking the wizard s tower|1510|meta",
@@ -10298,7 +10080,7 @@
         23533
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "amnytas|1510|meta",
@@ -10500,7 +10282,7 @@
         21159
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "of mists and monsters|1554|meta",
@@ -10585,7 +10367,7 @@
         14659
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "convergence|1564|meta",
@@ -10652,7 +10434,7 @@
         22730
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "a titanic voyage|1574|meta",
@@ -10736,7 +10518,7 @@
         11654
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "secrets of the weald|1593|meta",
@@ -10806,7 +10588,7 @@
       "sections": {
         "Dynamic events": "The Starlit Weald is calm for now. Your allies are preparing to confront the Inquest forces in the countryard. Time before allies launch their attack on the Inquest: 5:00 Stop Sebb's excavation efforts. Destroy the northern Inquest excavator Destroy the eastern Inquest excavator Destroy the southern Inquest excavator Time left to disable the Inquest excavators: x:00 Sebb's forces are retreating for now. Regroup with your allies in the middle of the courtyard. Subdue the seneschal. Subdue Gwyllian, Seneschal of the Forest Defeat Biomancer Plezzi Defeat Golemancer Graxx Defeat Saboteur Dribb Time remaining: x:00 Failure Sebb's forces control the courtyard.",
         "Event schedule": "voe-sw",
-        "Walkthrough": "=== Destroy the Inquest Excavators === When the meta starts, three Inquest Excavators will appear in the North, East, and South of Cloister of Stars. All three excavators must be destroyed at the same time to progress the meta event. In order to damage the excavators, players must be standing in the rotating blue field, indicated by arrow markers because the excavators are Phase-Shifted (bounty). Periodically, the excavator will become invulnerable: At 75%, the excavator becomes Shielded (Inquest Excavator), several Mark IX Centurion Golems and SERVs will protect the Excavator. When they are defeated, the excavator becomes vulnerable again. At 50%, the excavator becomes Shielded (Inquest..."
+        "Walkthrough": "=== Destroy the Inquest Excavators === When the meta starts, three Inquest Excavators will appear in the North, East, and South of Cloister of Stars. All three excavators must be destroyed at the same time to progress the meta event. In order to damage the excavators, players must be standing in the rotating blue field, indicated by arrow markers because the excavators are Phase-Shifted. Periodically, the excavator will become invulnerable: At 75%, the excavator becomes Shielded (Inquest Excavator), several Mark IX Centurion Golems and SERVs will protect the Excavator. When they are defeated, the excavator becomes vulnerable again. At 50%, the excavator becomes Shielded (Inquest Excavator..."
       },
       "sources": [
         "eventtable"
@@ -10821,7 +10603,7 @@
         58836
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "hammerhart rumble|1595|meta",
@@ -10906,14 +10688,14 @@
         59803
       ],
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "weald|1595|meta",
-      "name": "Secrets of the Weald",
+      "name": "Starlit Weald",
       "subtitle": "Weald",
       "category": "timeline",
-      "suggestedCategory": "meta",
+      "suggestedCategory": "public_instance",
       "mapIds": [
         1595
       ],
@@ -10931,53 +10713,27 @@
         "label": "80",
         "bucket": "80"
       },
-      "wikiLevel": {
-        "min": 80,
-        "max": 80,
-        "label": "80"
-      },
-      "waypoint": "[&BJ4PAAA=]",
-      "waypointSource": "wiki_name_global",
+      "wikiLevel": null,
+      "waypoint": "[&BMwPAAA=]",
+      "waypointSource": "map_central",
       "scheduleMinutes": [
-        100,
-        220,
-        340,
-        460,
-        580,
-        700,
-        820,
-        940,
-        1060,
-        1180,
-        1300,
-        1420
+        0,
+        40,
+        100
       ],
       "schedule": [
-        "01:40",
-        "03:40",
-        "05:40",
-        "07:40",
-        "09:40",
-        "11:40",
-        "13:40",
-        "15:40",
-        "17:40",
-        "19:40",
-        "21:40",
-        "23:40"
+        "00:00",
+        "00:40",
+        "01:40"
       ],
-      "durationMinutes": 35,
-      "wiki": "https://wiki.guildwars2.com/wiki/Secrets_of_the_Weald",
-      "wikiTitle": "Secrets of the Weald",
-      "wikiUrl": "https://wiki.guildwars2.com/wiki/Secrets_of_the_Weald",
-      "wikiClassification": "meta_event",
-      "wikiConfidence": "high",
-      "description": "Secrets of the Weald is a level 80 meta event that occurs in Starlit Weald, at Cloister of Stars.",
-      "sections": {
-        "Dynamic events": "The Starlit Weald is calm for now. Your allies are preparing to confront the Inquest forces in the countryard. Time before allies launch their attack on the Inquest: 5:00 Stop Sebb's excavation efforts. Destroy the northern Inquest excavator Destroy the eastern Inquest excavator Destroy the southern Inquest excavator Time left to disable the Inquest excavators: x:00 Sebb's forces are retreating for now. Regroup with your allies in the middle of the courtyard. Subdue the seneschal. Subdue Gwyllian, Seneschal of the Forest Defeat Biomancer Plezzi Defeat Golemancer Graxx Defeat Saboteur Dribb Time remaining: x:00 Failure Sebb's forces control the courtyard.",
-        "Event schedule": "voe-sw",
-        "Walkthrough": "=== Destroy the Inquest Excavators === When the meta starts, three Inquest Excavators will appear in the North, East, and South of Cloister of Stars. All three excavators must be destroyed at the same time to progress the meta event. In order to damage the excavators, players must be standing in the rotating blue field, indicated by arrow markers because the excavators are Phase-Shifted (bounty). Periodically, the excavator will become invulnerable: At 75%, the excavator becomes Shielded (Inquest Excavator), several Mark IX Centurion Golems and SERVs will protect the Excavator. When they are defeated, the excavator becomes vulnerable again. At 50%, the excavator becomes Shielded (Inquest..."
-      },
+      "durationMinutes": 15,
+      "wiki": "https://wiki.guildwars2.com/wiki/Starlit_Weald",
+      "wikiTitle": "Starlit Weald",
+      "wikiUrl": "https://wiki.guildwars2.com/wiki/Starlit_Weald",
+      "wikiClassification": "public_instance_or_timer",
+      "wikiConfidence": "medium",
+      "description": "",
+      "sections": {},
       "sources": [
         "gw2timer_timeline"
       ],
@@ -10986,8 +10742,10 @@
         "aliases": [],
         "eventNames": []
       },
-      "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "continent": [
+        11661,
+        59029
+      ]
     },
     {
       "key": "wiki:public-con:3",
@@ -11001,7 +10759,7 @@
       ],
       "wikiTitle": "Convergence: Nexus of Eternity",
       "wikiUrl": "https://wiki.guildwars2.com/wiki/Convergence%3A_Nexus_of_Eternity",
-      "waypoint": "[&BDYQAAA=]",
+      "waypoint": "[&BB8QAAA=]",
       "sources": [
         "gw2wiki"
       ],
@@ -11029,7 +10787,7 @@
       ],
       "durationMinutes": 10,
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     },
     {
       "key": "wiki:voe-lh:1",
@@ -11071,7 +10829,7 @@
       ],
       "durationMinutes": 30,
       "scheduleSource": "gw2wiki",
-      "scheduleRevision": 3198874
+      "scheduleRevision": 3217039
     }
   ],
   "cycles": [
@@ -12061,74 +11819,6 @@
       ]
     },
     {
-      "key": "gw2timer_unscheduled|Balthazar_N|51",
-      "name": "Temple of Balthazar",
-      "subtitle": "Balthazar North",
-      "category": "unscheduled",
-      "suggestedCategory": "meta",
-      "mapIds": [
-        51
-      ],
-      "mapNames": [
-        "Straits of Devastation"
-      ],
-      "tyrianCodexZones": [
-        "Straits of Devastation"
-      ],
-      "level": 75,
-      "effectiveLevel": {
-        "source": "event",
-        "min": 75,
-        "max": 75,
-        "label": "75",
-        "bucket": "51-79"
-      },
-      "wikiLevel": {
-        "min": 75,
-        "max": 75,
-        "label": "75"
-      },
-      "waypoint": "[&BFkGAAA=]",
-      "durationMinutes": 390,
-      "wiki": "https://wiki.guildwars2.com/wiki/Temple_of_Balthazar",
-      "wikiTitle": "Temple of Balthazar",
-      "wikiUrl": "https://wiki.guildwars2.com/wiki/Temple_of_Balthazar",
-      "wikiClassification": "meta_event",
-      "wikiConfidence": "medium",
-      "description": "Temple of Balthazar is a meta event that takes place in Straits of Devastation. Upon completion you can access Tactician Deathstrider, an exotic armor karma merchant. This event involves escorting three paths of troops along three quest chains to the rally point at Triumph Plaza. You can start the...",
-      "sections": {
-        "Dynamic events": "The event begins with this status in the zone: Leaders at the Pact rally point are awaiting reinforcements from the central, northern, and southern invasions before the assault on Temple of Balthazar can begin. Once the event is ready to progress, this status appears: Pact forces have begun preparing for the assault on the Temple of Balthazar At this point, three distinct Pact invasion paths open up to complete and can be progressed simultaneously: Northern Invasion of Orr Capture Stentor Cannonade from the Risen Defend Stentor Cannonade while ballistic technicians repair the golem cannons Sink the Risen armada blocking Pact submarines off the coast of Stentor Cannonade Destroy the Risen...",
-        "Walkthrough": "The assault on the temple of Balthazar is a multi-stage meta event, with some portions that are optional. There are three invasion paths that bring reinforcements to a central rally point, which then makes a final push to the temple. This final push can happen with reinforcements from any combination of invasion paths, using just a single reinforcement, or all three. The meta event has different scaling requirements at different stages, requiring from two to twenty players for reliable success of individual events. Balthazar's meta events can actually be slow to start, and there's a merchant near the start point for two of the invasion paths, if you are bringing a full zerg directly to this..."
-      },
-      "sources": [
-        "gw2timer_unscheduled"
-      ],
-      "sourceHints": {
-        "titles": [
-          "Northern Invasion of Orr"
-        ],
-        "aliases": [
-          "Balthazar_N"
-        ],
-        "eventNames": [
-          "Capture Stentor Cannonade from the Risen.",
-          "Defend Stentor Cannonade while ballistic technicians repair the golem cannons.",
-          "Sink the Risen armada blocking Pact submarines off the coast of Stentor Cannonade.",
-          "Hold Stentor Cannonade against Risen attacks.",
-          "Destroy the Risen bone ships blocking passage to Brassclaw Landing.",
-          "Defend Pact submarines from the Risen until all reinforcements have arrived.",
-          "Capture Brassclaw Landing from the Risen.",
-          "Defend Pact forces until all reinforcements have arrived.",
-          "Escort the northern invasion Pact squad to the Pact rally point at Triumph Plaza.",
-          "Protect the Pact as they defend Brassclaw Landing from the Risen."
-        ]
-      },
-      "continent": [
-        49737,
-        39268
-      ]
-    },
-    {
       "key": "gw2timer_unscheduled|Balthazar_C|51",
       "name": "Temple of Balthazar",
       "subtitle": "Balthazar Central",
@@ -12392,6 +12082,74 @@
       "continent": [
         43854,
         43752
+      ]
+    },
+    {
+      "key": "gw2timer_unscheduled|Lyssa|65",
+      "name": "Cathedral of Eternal Radiance",
+      "subtitle": "Temple of Lyssa",
+      "category": "unscheduled",
+      "suggestedCategory": "meta",
+      "mapIds": [
+        65
+      ],
+      "mapNames": [
+        "Malchor's Leap"
+      ],
+      "tyrianCodexZones": [
+        "Malchor's Leap"
+      ],
+      "level": 78,
+      "effectiveLevel": {
+        "source": "event",
+        "min": 78,
+        "max": 78,
+        "label": "78",
+        "bucket": "51-79"
+      },
+      "wikiLevel": {
+        "min": 78,
+        "max": 78,
+        "label": "78"
+      },
+      "waypoint": "[&BK4CAAA=]",
+      "durationMinutes": 240,
+      "wiki": "https://wiki.guildwars2.com/wiki/Cathedral_of_Eternal_Radiance_(meta_event)",
+      "wikiTitle": "Cathedral of Eternal Radiance (meta event)",
+      "wikiUrl": "https://wiki.guildwars2.com/wiki/Cathedral_of_Eternal_Radiance_(meta_event)",
+      "wikiClassification": "meta_event",
+      "wikiConfidence": "medium",
+      "description": "Cathedral of Eternal Radiance is a meta event that takes place in Malchor's Leap. Upon completion you can access Lightbringer Brutefur, an exotic armor karma merchant.",
+      "sections": {
+        "Dynamic events": "Capture events Capture and deactivate the three seals of Lyssa to disable the shield around the altar. Protect the Pact golems until they charge the neutralizer device Defend the energy containment device Stop the Inquest from draining the energy containment device Destroy the Risen fortifications to capture the Seal of Union Defeat the Risen forces before they construct fortifications around the Seal of Union Defend the Seal of Union from corruption Defend the Seal of Lyss until the Pact cannon is online Defend the seal until the Pact cannon is back online Drive off the dragon minions Defeat the High Priestess of Lyssa. Kill the Corrupted High Priestess Defense loop The risen will attempt..."
+      },
+      "sources": [
+        "gw2timer_unscheduled"
+      ],
+      "sourceHints": {
+        "titles": [
+          "Cathedral of Eternal Radiance"
+        ],
+        "aliases": [
+          "Lyssa"
+        ],
+        "eventNames": [
+          "Protect the Pact golems until they charge the neutralizer device.",
+          "Defend the energy containment device.",
+          "Stop the Inquest from draining the energy containment device.",
+          "Destroy the Risen fortifications to capture the Seal of Union.",
+          "Defeat the Risen forces before they construct fortifications around the Seal of Union.",
+          "Defend the Seal of Union from corruption.",
+          "Defend the Seal of Lyss until the Pact cannon is online.",
+          "Defend the seal until the Pact cannon is back online.",
+          "Drive off the dragon minions.",
+          "Kill the Corrupted High Priestess.",
+          "Kill the Risen before they reactivate the Statue of Lyssa."
+        ]
+      },
+      "continent": [
+        45132,
+        40523
       ]
     },
     {

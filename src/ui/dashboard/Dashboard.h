@@ -1,4 +1,6 @@
 #pragma once
+#include <algorithm>
+#include <cmath>
 class App;
 
 // -----------------------------------------------------------------------------------------------------
@@ -11,6 +13,9 @@ class App;
 // -----------------------------------------------------------------------------------------------------
 namespace Dashboard
 {
+    inline constexpr float MinHeight = 160.f;
+    inline float HeightLimit(float screenHeight, float ui) { return std::max(1.f, std::floor(screenHeight * 0.8f)) / ui; }
+    float AutomaticHeight();
     void ResetInteraction();
     void RegisterConfig();              // register dashLayout with ConfigProfiles (call ONCE, before ConfigProfiles::Init)
     void Render(App &app);              // handle + slide-out panel (end of Render)

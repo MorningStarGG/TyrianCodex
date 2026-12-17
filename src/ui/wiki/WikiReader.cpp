@@ -1,6 +1,7 @@
 #include "ui/wiki/WikiReader.h"
 
 #include "Shared.h"
+#include "api/core/Connection.h"
 #include "app/App.h"
 #include "app/ItemCatalog.h"
 #include "app/TpEligibility.h"
@@ -9,14 +10,16 @@
 #include "render/glyphs/Glyphs.h"
 #include "ui/GuideViewer.h"
 #include "ui/Gw2Ui.h"
+#include "ui/gw2ui/TabLayout.h"
 #include "ui/wiki/WikiContainer.h"
 #include "ui/wiki/WikiHtmlSanitizer.h"
+#include "ui/wiki/WikiImages.h"
 #include "ui/wiki/WikiNativeRail.h"
+#include "ui/wiki/WikiNavigation.h"
 #include "ui/wiki/WikiStyleAdapter.h"
-#include "util/ImageCache.h"
+#include "util/ChatLink.h"
 #include "util/Trading.h"
 
-#include <litehtml.h>
 #include <shellapi.h>
 
 #include <algorithm>
@@ -24,10 +27,9 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
-#include <cstring>
-#include <memory>
-#include <sstream>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace
@@ -39,69 +41,31 @@ namespace
     float s_prevWinW = 0.f; // last-seen window size, to persist a user resize via settingsDirty
     float s_prevWinH = 0.f;
     constexpr float kRailMinW = 250.f;
-    char s_query[256] = "";
-    std::string s_lastSearchQuery;
-    double s_searchEditedAt = 0.0;
     std::string s_externalUrl;
     bool s_externalPromptRequested = false;
     bool s_libraryOpen = false;
-    bool s_searchPanelOpen = false;
-    std::string s_goPendingQuery;
     std::string s_pendingOpen; // a deferred App-free RequestOpen() target, applied next RenderReader frame
-    std::string s_pendingArticleAnchor;
     std::string s_lightboxUrl;
     ImVec2 s_libraryAnchorMin = ImVec2(0.f, 0.f);
     ImVec2 s_libraryAnchorMax = ImVec2(0.f, 0.f);
     bool s_libraryAnchorValid = false;
-    struct RenderDoc
-    {
-        std::unique_ptr<Wiki::Container> container;
-        std::shared_ptr<litehtml::document> doc;
-        float lastWidth = -1.f; // last width fed to doc->render(); -1 forces a layout (perf: relayout on width change only)
-        int lastDocH = 0;       // cached content height from that layout
-
-        RenderDoc() = default;
-        RenderDoc(RenderDoc &&) = default;
-        // litehtml's ~document() calls container->delete_font(), so `doc` MUST tear down BEFORE `container`.
-        // Destruction already does (reverse declaration order destroys doc first), but the DEFAULT member-wise
-        // move-assign runs in declaration order (container, then doc) -- it would free the container first and
-        // then run ~document against the freed container = UAF. This override resets doc first so move-assigning
-        // a RenderDoc (e.g. `s_page = PageRenderState{}` on a page rebuild, or s_tabs.erase shifting tabs) is safe.
-        RenderDoc &operator=(RenderDoc &&o) noexcept
-        {
-            if (this != &o)
-            {
-                doc.reset();
-                container = std::move(o.container);
-                doc = std::move(o.doc);
-                lastWidth = o.lastWidth;
-                lastDocH = o.lastDocH;
-            }
-            return *this;
-        }
-    };
-
     struct PageRenderState
     {
-        std::string key;
-        Wiki::SanitizedHtml sanitized;
         Wiki::NativeRail nativeRail;
-        std::string css;
-        RenderDoc article;
+        Wiki::ArticleRenderer article;
+        std::string pendingAnchor;
+        bool newPage = true, newRail = true;
+        std::set<std::string> expanded;
     };
 
-    // Browser-style ARTICLE TABS: each tab keeps its own loaded page + rendered litehtml doc + back/forward, so
-    // switching is INSTANT (no re-load). The WikiService still loads ONE page at a time; a completed load is copied
-    // into the tab that requested it. The ACTIVE tab is the one rendered. (Distinct from the Library top tabs
-    // Wiki/Bookmarks/History in s_activeTab.)
+    // A tab owns both its render state and its outstanding requests. Moving the
+    // tab preserves the handles and closing it drops pending deliveries.
     struct WikiTab
     {
-        Wiki::Page page;                        // loaded page DATA (title / sections / url / html), cached per tab
-        PageRenderState render;                 // the built litehtml doc + native rail (cached render state)
-        std::string docKey;                     // render.key echo -> rebuild render only when the page changes
-        std::vector<std::string> back, forward; // per-tab navigation history
-        std::string pendingTitle;               // a title this tab is loading (empty when idle / loaded)
-        uint32_t uid = 0;                       // stable id for the article child window (per-tab scroll memory)
+        Wiki::Page page;
+        PageRenderState render;
+        Wiki::NavigationState nav;
+        uint32_t uid = 0;
     };
     std::vector<WikiTab> s_tabs;
     int s_artTab = 0; // active ARTICLE tab index
@@ -126,53 +90,6 @@ namespace
     };
     constexpr int kWikiTabCount = (int)(sizeof(kWikiTabs) / sizeof(kWikiTabs[0]));
 
-    bool StartsWithInsensitive(const std::string &s, const char *prefix)
-    {
-        const size_t n = std::strlen(prefix);
-        if (s.size() < n)
-            return false;
-        for (size_t i = 0; i < n; ++i)
-            if (std::tolower((unsigned char)s[i]) != std::tolower((unsigned char)prefix[i]))
-                return false;
-        return true;
-    }
-
-    uint64_t Fnv1a64(const std::string &s)
-    {
-        uint64_t h = 1469598103934665603ull;
-        for (unsigned char c : s)
-        {
-            h ^= c;
-            h *= 1099511628211ull;
-        }
-        return h;
-    }
-
-    std::string WikiImageTextureId(const std::string &url)
-    {
-        std::ostringstream oss;
-        oss << "TC_WIKI_IMG_" << std::hex << Fnv1a64(url);
-        return oss.str();
-    }
-
-    // Queue ONE wiki image onto the ImageCache worker pool (download-to-disk, off-thread). The
-    // texture id matches the container/rail draw path (identical formula), so litehtml + the native rail reuse
-    // this exact cache entry -- prefetching here just starts the parallel download earlier (before first layout).
-    void PrefetchWikiImage(const std::string &url)
-    {
-        if (url.empty())
-            return;
-        const std::string id = WikiImageTextureId(url);
-        ImageCache::PrefetchUrl(id.c_str(), url.c_str());
-    }
-
-    bool IsGw2WikiArticle(const std::string &url)
-    {
-        return StartsWithInsensitive(url, "https://wiki.guildwars2.com/wiki/") ||
-               StartsWithInsensitive(url, "http://wiki.guildwars2.com/wiki/") ||
-               StartsWithInsensitive(url, "wiki.guildwars2.com/wiki/");
-    }
-
     std::string Trim(std::string s)
     {
         while (!s.empty() && std::isspace((unsigned char)s.front()))
@@ -180,62 +97,6 @@ namespace
         while (!s.empty() && std::isspace((unsigned char)s.back()))
             s.pop_back();
         return s;
-    }
-
-    std::string NormalizeTitle(std::string s)
-    {
-        s = Trim(s);
-        if (IsGw2WikiArticle(s))
-        {
-            size_t p = s.find("/wiki/");
-            if (p != std::string::npos)
-                s = s.substr(p + 6);
-        }
-        const size_t hash = s.find('#');
-        if (hash != std::string::npos)
-            s.erase(hash);
-        for (char &c : s)
-        {
-            if (c == '_')
-                c = ' ';
-            else
-                c = (char)std::tolower((unsigned char)c);
-        }
-        return Trim(s);
-    }
-
-    bool SearchResultsMatchQuery(App &app, const std::string &query)
-    {
-        return NormalizeTitle(app.wiki.SearchResultQuery()) == NormalizeTitle(query);
-    }
-
-    const Wiki::SearchResult *ExactSearchMatch(App &app, const std::string &query)
-    {
-        const std::string want = NormalizeTitle(query);
-        if (want.empty() || !SearchResultsMatchQuery(app, query))
-            return nullptr;
-        for (const Wiki::SearchResult &r : app.wiki.SearchResults())
-            if (NormalizeTitle(r.title) == want)
-                return &r;
-        return nullptr;
-    }
-
-    void RequestSearch(App &app, const std::string &query)
-    {
-        const std::string q = Trim(query);
-        if (q.size() < 2)
-            return;
-        if (NormalizeTitle(app.wiki.SearchLoadingQuery()) == NormalizeTitle(q))
-            return;
-        if (SearchResultsMatchQuery(app, q) && !app.wiki.SearchResults().empty())
-            return;
-        s_lastSearchQuery = q;
-        app.wiki.Search(q);
-    }
-
-    void CopyToQuery(const std::string &title)
-    {
-        std::snprintf(s_query, sizeof(s_query), "%s", title.c_str());
     }
 
     void OpenBrowser(const std::string &url)
@@ -253,79 +114,46 @@ namespace
         s_externalPromptRequested = true;
     }
 
-    // Wiki thumbnails look like https://wiki.guildwars2.com/images/thumb/1/12/Ascalon_map.jpg/122px-Ascalon_map.jpg.
-    // The full-size original is the same path with "/thumb/" removed and the trailing "/<NNNpx>-<file>" segment
-    // dropped: https://wiki.guildwars2.com/images/1/12/Ascalon_map.jpg. Non-thumb URLs are returned unchanged.
-    std::string FullSizeWikiImage(const std::string &url)
+    void OpenLightbox(const std::string &url, bool catalog = false)
     {
-        const size_t t = url.find("/images/thumb/");
-        if (t == std::string::npos)
-            return url;
-        std::string s = url;
-        s.erase(t + 8, 6); // remove "thumb/" -> ".../images/1/12/<file>/<NNNpx>-<file>"
-        const size_t lastSlash = s.find_last_of('/');
-        if (lastSlash != std::string::npos && lastSlash > t)
-            s.erase(lastSlash); // drop the "/<NNNpx>-<file>"
-        return s;
+        if (!Wiki::Images::Allowed(url, catalog)) return;
+        s_lightboxUrl = Wiki::Images::Original(url);
+        Wiki::Images::Prefetch(s_lightboxUrl, catalog);
     }
 
-    void OpenLightbox(const std::string &url)
+    std::string WithFragment(const std::string &base, const std::string &fragment)
     {
-        if (url.empty())
-            return;
-        s_lightboxUrl = url;
-        const std::string id = WikiImageTextureId(url);
-        ImageCache::PrefetchUrl(id.c_str(), url.c_str());
+        return fragment.empty() ? base : base + "#" + Api::UrlEncode(fragment);
     }
 
-    void OpenTitle(App &app, const std::string &titleOrUrl, bool recordHistory)
+    void JumpToSection(WikiTab &tab, const std::string &fragment)
     {
-        WikiTab &t = Active();
-        if (recordHistory && !t.page.title.empty())
+        tab.nav.Jump(fragment);
+        tab.render.pendingAnchor = fragment;
+        s_tabsDirty = true;
+    }
+
+    void OpenTitle(App &app, const std::string &input)
+    {
+        auto &tab = Active();
+        auto dest = Wiki::ParseDestination(input);
+        if (!dest.fragment.empty() && (dest.title.empty() || dest.title == tab.page.title) && !tab.page.html.empty())
         {
-            t.back.push_back(t.page.title);
-            t.forward.clear();
-            if (t.back.size() > 80)
-                t.back.erase(t.back.begin());
+            JumpToSection(tab, dest.fragment);
+            return;
         }
-        CopyToQuery(titleOrUrl);
-        t.pendingTitle = titleOrUrl; // the active tab is awaiting this load
-        app.wiki.OpenPage(titleOrUrl);
-        s_tabsDirty = true; // the active tab's article changed -> persist
-        s_searchPanelOpen = false;
-        s_goPendingQuery.clear();
+        tab.nav.Start(app.wiki, std::move(dest), Wiki::Navigation::Open);
+        s_tabsDirty = true;
     }
 
     void SubmitSearchOrOpen(App &app)
     {
-        const std::string q = Trim(s_query);
-        if (q.empty())
-            return;
-        if (IsGw2WikiArticle(q))
-        {
-            OpenTitle(app, q, true);
-            return;
-        }
-        if (const Wiki::SearchResult *exact = ExactSearchMatch(app, q))
-        {
-            OpenTitle(app, exact->title, true);
-            return;
-        }
-        s_searchPanelOpen = true;
-        s_goPendingQuery = q;
-        RequestSearch(app, q);
-    }
-
-    void ResolvePendingGo(App &app)
-    {
-        if (s_goPendingQuery.empty() || app.wiki.IsSearching())
-            return;
-        const std::string pending = s_goPendingQuery;
-        s_goPendingQuery.clear();
-        if (const Wiki::SearchResult *exact = ExactSearchMatch(app, pending))
-            OpenTitle(app, exact->title, true);
-        else
-            s_searchPanelOpen = true;
+        auto &nav = Active().nav;
+        const std::string q = Trim(nav.query);
+        if (Wiki::IsArticleUrl(q) || q.find('#') != std::string::npos)
+            OpenTitle(app, q);
+        else if (q.size() >= 2)
+            nav.Search(app.wiki, q, true);
     }
 
     void HandleClickedUrl(App &app, const std::string &url)
@@ -340,14 +168,9 @@ namespace
             ViewerAlert("Copied chat link.");
             return;
         }
-        if (url[0] == '#')
+        if (url[0] == '#' || Wiki::IsArticleUrl(url))
         {
-            s_pendingArticleAnchor = url.substr(1);
-            return;
-        }
-        if (IsGw2WikiArticle(url))
-        {
-            OpenTitle(app, url, true);
+            OpenTitle(app, url);
             return;
         }
         if (app.config.wikiConfirmExternal)
@@ -356,151 +179,77 @@ namespace
             OpenBrowser(url);
     }
 
-    int FindAnchorY(const litehtml::element::ptr &el, const std::string &anchor)
+    void DrawLiteDocument(PageRenderState &page, ImVec2 viewport, float zoom, bool resizing, App &app)
     {
-        if (!el || anchor.empty())
-            return -1;
-        const char *id = el->get_attr("id");
-        const char *name = el->get_attr("name");
-        if ((id && anchor == id) || (name && anchor == name))
-            return (int)el->get_placement().y;
-        for (const auto &child : el->children())
+        using Update = Wiki::ArticleRenderer::Update;
+        auto &article = page.article;
+        const ImVec2 scroll(ImGui::GetScrollX(), ImGui::GetScrollY());
+        float targetY = scroll.y;
+        const auto update = article.UpdateLayout(viewport, zoom, resizing, targetY);
+        if (update == Update::Unavailable)
+            return;
+        if (update == Update::Failed)
         {
-            const int y = FindAnchorY(child, anchor);
-            if (y >= 0)
-                return y;
+            Gw2Ui::Label("Could not lay out this article.", Gw2Ui::kTextDim);
+            return;
         }
-        return -1;
-    }
 
-    int FindContentBottom(const litehtml::element::ptr &el)
-    {
-        if (!el)
-            return 0;
-        const litehtml::position pos = el->get_placement();
-        const char *tag = el->get_tagName();
-        const bool viewportElement = tag && (std::strcmp(tag, "html") == 0 || std::strcmp(tag, "body") == 0);
-        int bottom = viewportElement ? 0 : (int)(pos.y + pos.height);
-        for (const auto &child : el->children())
-            bottom = std::max(bottom, FindContentBottom(child));
-        return bottom;
-    }
+        const auto &layout = article.Layout();
+        if (update != Update::Unchanged)
+        {
+            if (page.newPage)
+            {
+                ImGui::SetScrollX(0.f);
+                targetY = 0.f;
+                page.newPage = false;
+            }
+            ImGui::SetScrollY(targetY);
+        }
+        if (!page.pendingAnchor.empty() && !resizing)
+        {
+            float y = layout.AnchorY(page.pendingAnchor);
+            if (y < 0)
+            {
+                std::replace(page.pendingAnchor.begin(), page.pendingAnchor.end(), ' ', '_');
+                y = layout.AnchorY(page.pendingAnchor);
+            }
+            if (y >= 0.f)
+                ImGui::SetScrollY(std::max(0.f, y - article.Bridge().Pixels(8.f)));
+            page.pendingAnchor.clear();
+        }
 
-    bool DrawLiteDocument(const char *id, RenderDoc &rd, float width, float minHeight, App &app,
-                          const std::string *scrollToAnchor = nullptr, bool reserveContentOnly = false)
-    {
-        if (!rd.doc || !rd.container || width <= 1.f)
-            return false;
-        const float ui = Gw2Ui::GlobalScale();
-        const float viewportH = std::max(1.f, ImGui::GetContentRegionAvail().y);
-        rd.container->SetViewport(ImVec2(width, viewportH));
-
-        const litehtml::pixel_t layoutW = (litehtml::pixel_t)std::floor(width);
+        // ImGui clamps both scroll offsets against this extent on the next frame.
+        // Hit testing and drawing use the same current origin until that happens.
         const ImVec2 origin = ImGui::GetCursorScreenPos();
-        // Layout + paint touch litehtml; keep them behind a try so a paint/layout failure can never
-        // propagate out of this child and unbalance ImGui's Begin/End stack.
-        try
-        {
-            // Relayout ONLY when the width changed (or the doc was just rebuilt: RebuildDocsIfNeeded
-            // default-constructs RenderDoc with lastWidth == -1). litehtml retains its render tree
-            // between frames, so steady-state cost is draw-only. (Hard perf rule: relayout on width/page.)
-            if ((float)layoutW != rd.lastWidth)
-            {
-                rd.doc->render(layoutW);
-                rd.lastDocH = reserveContentOnly
-                                  ? std::max(1, FindContentBottom(rd.doc->root()))
-                                  : std::max(1, (int)rd.doc->height());
-                rd.lastWidth = (float)layoutW;
-            }
-
-            if (scrollToAnchor && !scrollToAnchor->empty())
-            {
-                const int y = FindAnchorY(rd.doc->root(), *scrollToAnchor);
-                if (y >= 0)
-                    ImGui::SetScrollY((float)std::max(0, y - (int)std::lround(8.f * ui)));
-            }
-
-            rd.container->SetOrigin(origin);
-            rd.container->ResetFrame();
-
-            const float scrollY = ImGui::GetScrollY();
-            litehtml::position clip(0, (litehtml::pixel_t)std::floor(scrollY),
-                                    (litehtml::pixel_t)std::ceil(width + 2.f),
-                                    (litehtml::pixel_t)std::ceil(viewportH + 24.f * ui));
-            rd.doc->draw(0, 0, 0, &clip);
-        }
-        catch (...)
-        {
-        }
-
-        const float height = std::max((float)rd.lastDocH, minHeight);
-        ImGui::InvisibleButton(id, ImVec2(width, std::max(1.f, height)));
+        ImGui::InvisibleButton("##wikiArticleDoc", {std::max(viewport.x, layout.width),
+                                                    std::max(viewport.y, layout.height)});
         const bool hovered = ImGui::IsItemHovered();
-        if (hovered)
+        if (!article.Draw(origin, scroll, hovered))
         {
-            try
-            {
-                const ImVec2 mouse = ImGui::GetMousePos();
-                const litehtml::pixel_t mx = (litehtml::pixel_t)std::floor(mouse.x - origin.x);
-                const litehtml::pixel_t my = (litehtml::pixel_t)std::floor(mouse.y - origin.y);
-                litehtml::position::vector redraw;
-                if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
-                    rd.doc->on_lbutton_down(mx, my, mx, my, redraw);
-                if (ImGui::IsMouseReleased(ImGuiMouseButton_Left))
-                    rd.doc->on_lbutton_up(mx, my, mx, my, redraw);
-                rd.doc->on_mouse_over(mx, my, mx, my, redraw);
-            }
-            catch (...)
-            {
-            }
+            Gw2Ui::Label("Could not display this article.", Gw2Ui::kTextDim);
+            return;
         }
 
-        if (!rd.container->Tooltip().empty())
-            Gw2Ui::Tooltip(rd.container->Tooltip().c_str());
-
-        std::string image = rd.container->TakeClickedImageUrl();
-        if (!image.empty())
-        {
+        auto &bridge = article.Bridge();
+        if (hovered && !bridge.Tooltip().empty())
+            Gw2Ui::Tooltip(bridge.Tooltip().c_str());
+        if (const auto image = bridge.TakeClickedImageUrl(); !image.empty())
             OpenLightbox(image);
-            return true;
-        }
-
-        std::string clicked = rd.container->TakeClickedUrl();
-        if (!clicked.empty())
-        {
-            HandleClickedUrl(app, clicked);
-            return true;
-        }
-        return false;
-    }
-
-    std::string LowerAscii(std::string s)
-    {
-        for (char &c : s)
-            c = (char)std::tolower((unsigned char)c);
-        return s;
-    }
-
-    std::string RailLabelKey(std::string s)
-    {
-        s = LowerAscii(s);
-        s.erase(std::remove_if(s.begin(), s.end(), [](unsigned char c)
-                               { return !std::isalnum(c); }),
-                s.end());
-        return s;
+        else if (const auto link = bridge.TakeClickedUrl(); !link.empty())
+            HandleClickedUrl(app, link);
     }
 
     int FindRailRow(std::vector<Wiki::NativeRailRow> &rows, const char *label)
     {
-        const std::string want = RailLabelKey(label ? label : "");
+        const std::string want = Wiki::RailLabelKey(label ? label : "");
         for (int i = 0; i < (int)rows.size(); ++i)
-            if (RailLabelKey(rows[i].label) == want)
+            if (Wiki::RailLabelKey(rows[i].label) == want)
                 return i;
         return -1;
     }
 
     void SetRailRow(std::vector<Wiki::NativeRailRow> &rows, const char *label,
-                    std::initializer_list<std::string> values)
+                    const std::vector<std::string> &values)
     {
         int idx = FindRailRow(rows, label);
         if (idx < 0)
@@ -511,42 +260,11 @@ namespace
             idx = (int)rows.size() - 1;
         }
 
-        rows[idx].values.clear();
+        // Keep the original links, quantities and currencies when the wiki supplies them.
+        if (!rows[idx].values.empty()) return;
         for (const std::string &v : values)
             if (!v.empty())
                 rows[idx].values.push_back({v, {}});
-    }
-
-    std::string Base64(const unsigned char *data, size_t len)
-    {
-        static const char kTable[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-        std::string out;
-        out.reserve(((len + 2) / 3) * 4);
-        for (size_t i = 0; i < len; i += 3)
-        {
-            const unsigned a = data[i];
-            const unsigned b = (i + 1 < len) ? data[i + 1] : 0;
-            const unsigned c = (i + 2 < len) ? data[i + 2] : 0;
-            const unsigned triple = (a << 16) | (b << 8) | c;
-            out.push_back(kTable[(triple >> 18) & 0x3F]);
-            out.push_back(kTable[(triple >> 12) & 0x3F]);
-            out.push_back(i + 1 < len ? kTable[(triple >> 6) & 0x3F] : '=');
-            out.push_back(i + 2 < len ? kTable[triple & 0x3F] : '=');
-        }
-        return out;
-    }
-
-    std::string SimpleItemChatLink(int itemId)
-    {
-        if (itemId <= 0)
-            return {};
-        unsigned char bytes[6] = {
-            0x02, 0x01,
-            (unsigned char)(itemId & 0xFF),
-            (unsigned char)((itemId >> 8) & 0xFF),
-            (unsigned char)((itemId >> 16) & 0xFF),
-            (unsigned char)((itemId >> 24) & 0xFF)};
-        return "[&" + Base64(bytes, sizeof(bytes)) + "]";
     }
 
     constexpr float kRailTitleFs = 18.f;
@@ -559,31 +277,40 @@ namespace
         return text.size() >= 4 && text.rfind("[&", 0) == 0 && text.back() == ']';
     }
 
-    float RailValueHeight(const Wiki::NativeRailItem &item, float width, float fontSize)
+    struct RailRowLayout
     {
-        if (item.text.empty())
-            return 0.f;
-        const float sc = Gw2Ui::TextScale();
-        return std::max(20.f * sc, Gw2Ui::MeasureWrappedHeight(item.text.c_str(), fontSize, std::max(20.f * sc, width)));
-    }
+        float height = 0, labelHeight = 0, toggleHeight = 0;
+        std::string toggle;
+        std::vector<Gw2Ui::WrappedLabel> labels;
+    };
 
-    float RailRowHeight(const Wiki::NativeRailRow &row, float labelW, float valueW)
+    RailRowLayout MeasureRailRow(const Wiki::NativeRailRow &row, float labelW, float valueW,
+                                 bool stacked, bool expanded)
     {
+        RailRowLayout layout;
         const float sc = Gw2Ui::TextScale();
-        float valuesH = 0.f;
-        for (const Wiki::NativeRailItem &item : row.values)
+        layout.labelHeight = Gw2Ui::MeasureWrappedHeight(row.label.c_str(), kRailLabelFs, labelW);
+        float height = 0.f;
+        if (!row.disclosure.empty())
         {
-            const float h = RailValueHeight(item, valueW, kRailValueFs);
-            if (h <= 0.f)
-                continue;
-            if (valuesH > 0.f)
-                valuesH += 2.f * sc;
-            valuesH += h;
+            layout.toggle = (expanded ? "Hide (" : "Show (") + std::to_string(row.values.size()) + ")";
+            height = layout.toggleHeight = std::max(26.f * sc, Gw2Ui::MeasureWrappedHeight(
+                layout.toggle.c_str(), 16.f, std::max(1.f, valueW - 8.f * sc)) + 6.f * sc);
         }
-        if (valuesH <= 0.f)
-            valuesH = 20.f * sc;
-        const float labelH = row.label.empty() ? 0.f : Gw2Ui::MeasureWrappedHeight(row.label.c_str(), kRailLabelFs, std::max(20.f * sc, labelW));
-        return std::ceil(std::max(30.f * sc, std::max(valuesH, labelH) + 9.f * sc));
+        if (row.disclosure.empty() || expanded)
+        {
+            layout.labels.reserve(row.values.size());
+            for (const auto &item : row.values)
+            {
+                layout.labels.push_back(Gw2Ui::MeasureWrappedLabel(item.DisplayText(), valueW, kRailValueFs,
+                                                                  !item.iconUrl.empty()));
+                if (height > 0) height += 2.f * sc;
+                height += layout.labels.back().height;
+            }
+        }
+        const float content = stacked ? height + layout.labelHeight + 3.f * sc : std::max(height, layout.labelHeight);
+        layout.height = std::ceil(std::max(30.f * sc, content + 9.f * sc));
+        return layout;
     }
 
     void EnrichRailRows(std::vector<Wiki::NativeRailRow> &rows, int itemId)
@@ -592,7 +319,7 @@ namespace
             return;
 
         const ItemCatalog::Item &item = ItemCatalog::ById(itemId);
-        const std::string chat = !item.chatLink.empty() ? item.chatLink : SimpleItemChatLink(itemId);
+        const std::string chat = !item.chatLink.empty() ? item.chatLink : ChatLink::Item(itemId);
         if (!chat.empty())
             SetRailRow(rows, "Game link", {chat});
         SetRailRow(rows, "API", {std::to_string(itemId)});
@@ -600,6 +327,8 @@ namespace
         if (item.id > 0 && item.vendorValue > 0)
             SetRailRow(rows, "Value", {Trading::Coins(item.vendorValue)});
 
+        const int tpRow = FindRailRow(rows, "Trading post");
+        if (tpRow >= 0 && !rows[tpRow].values.empty()) return;
         TpEligibility::Warm();
         if (!TpEligibility::IsReady())
         {
@@ -631,100 +360,74 @@ namespace
                 if (priceLines.empty())
                     priceLines.push_back("No active orders");
 
-                int idx = FindRailRow(rows, "Trading post");
-                if (idx < 0)
-                {
-                    Wiki::NativeRailRow row;
-                    row.label = "Trading post";
-                    rows.push_back(std::move(row));
-                    idx = (int)rows.size() - 1;
-                }
-                rows[idx].values.clear();
-                for (const std::string &line : priceLines)
-                    rows[idx].values.push_back({line, {}});
+                SetRailRow(rows, "Trading post", priceLines);
             }
         }
     }
 
-    void DrawRailValue(App &app, const Wiki::NativeRailItem &item, ImVec2 a, ImVec2 b, int rowIndex, int valueIndex)
+    void DrawRailValues(App &app, const Wiki::NativeRailRow &row, const RailRowLayout &layout, ImVec2 pos,
+                        float width, std::set<std::string> &expanded)
     {
-        if (item.text.empty())
-            return;
-        const bool link = !item.href.empty();
-        const bool chatLink = IsChatLinkText(item.text);
-        const bool clickable = link || chatLink;
-        bool hovered = false;
-        bool clicked = false;
-        if (clickable)
+        const float ui = Gw2Ui::TextScale();
+        if (layout.toggleHeight > 0.f)
         {
-            ImGui::PushID(rowIndex);
-            ImGui::PushID(valueIndex);
-            ImGui::SetCursorScreenPos(a);
-            clicked = ImGui::InvisibleButton("##railValue", ImVec2(std::max(1.f, b.x - a.x), std::max(1.f, b.y - a.y)));
-            hovered = ImGui::IsItemHovered();
-            if (hovered)
-                ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-            if (hovered && chatLink)
-                Gw2Ui::Tooltip("Click to copy chat link");
+            ImGui::SetCursorScreenPos(pos);
+            const auto button = Gw2Ui::ActionButtonFramePx("##disclose", {width, layout.toggleHeight});
+            Gw2Ui::LabelIn(button.min, button.max, layout.toggle.c_str(), Gw2Ui::HAlign::Center, Gw2Ui::VAlign::Middle,
+                           Gw2Ui::kTextSelected, false, nullptr, 16.f, std::max(1.f, width - 8.f * ui));
+            if (button.clicked && !expanded.erase(row.disclosure))
+                expanded.insert(row.disclosure);
+            pos.y += layout.toggleHeight + 2.f * ui;
+        }
+        for (int i = 0; i < (int)layout.labels.size(); ++i)
+        {
+            const auto &value = row.values[i];
+            const auto &label = layout.labels[i];
+            const bool chat = IsChatLinkText(value.text);
+            ImGui::PushID(i);
+            const bool clicked = Gw2Ui::DrawWrappedLabel("##value", pos, label, Wiki::Images::Get(value.iconUrl),
+                                                        chat || !value.href.empty(), chat ? "Click to copy chat link" : nullptr);
             ImGui::PopID();
-            ImGui::PopID();
-        }
-
-        const ImU32 col = (link || chatLink)
-                              ? (hovered ? IM_COL32(156, 203, 255, 255) : IM_COL32(103, 175, 255, 255))
-                              : IM_COL32(236, 228, 206, 255);
-        Gw2Ui::LabelDL(ImGui::GetWindowDrawList(), a, b, item.text.c_str(), Gw2Ui::HAlign::Left,
-                       Gw2Ui::VAlign::Top, col, false, nullptr, kRailValueFs, std::max(20.f * Gw2Ui::TextScale(), b.x - a.x));
-        if (clickable && hovered)
-        {
-            const float sc = Gw2Ui::TextScale();
-            ImGui::GetWindowDrawList()->AddLine(ImVec2(a.x, b.y - 2.f * sc),
-                                                ImVec2(std::min(b.x, a.x + Gw2Ui::MeasureWidth(item.text.c_str(), kRailValueFs)), b.y - 2.f * sc),
-                                                Gw2Ui::Alpha(col, 180), sc);
-        }
-        if (clicked && chatLink)
-        {
-            SetClipboard(item.text);
-            ViewerAlert("Copied chat link.");
-        }
-        else if (clicked)
-        {
-            HandleClickedUrl(app, item.href);
+            if (clicked && chat)
+            {
+                SetClipboard(value.text);
+                ViewerAlert("Copied chat link.");
+            }
+            else if (clicked)
+                HandleClickedUrl(app, value.href);
+            pos.y += label.height + 2.f * ui;
         }
     }
 
-    void DrawNativeRail(App &app, const Wiki::NativeRail &rail, float width)
+    void DrawNativeRail(App &app, PageRenderState &page, float width)
     {
-        const float ui = Gw2Ui::GlobalScale();
-        const float w = std::max(120.f * ui, width);
+        const auto &rail = page.nativeRail;
+        const float ui = Gw2Ui::TextScale();
+        const float w = width;
         std::vector<Wiki::NativeRailRow> rows = rail.rows;
         const int itemId = rail.isItem ? rail.apiId : 0; // only an ITEM infobox's API id is an item; area/zone/strike use a MAP id
         const ItemCatalog::Item &item = itemId > 0 ? ItemCatalog::ById(itemId) : ItemCatalog::ById(0);
         EnrichRailRows(rows, itemId);
 
-        std::string title = !rail.title.empty() ? rail.title : "Wiki";
-        if (item.id > 0 && !item.name.empty())
-            title = item.name;
+        const std::string title = !rail.title.empty() ? rail.title : (!item.name.empty() ? item.name : "Wiki");
 
-        std::string imageUrl = rail.imageUrl;
-        if (item.id > 0 && !item.icon.empty())
-            imageUrl = item.icon;
-
-        const bool bannerOnly = rows.empty() && !imageUrl.empty();
-        const std::string imageTexId = imageUrl.empty() ? std::string() : WikiImageTextureId(imageUrl);
-        const Texture_t *railImageTex = imageUrl.empty() ? nullptr : ImageCache::GetUrl(imageTexId.c_str(), imageUrl.c_str());
+        const bool catalog = item.id > 0 && !item.icon.empty() && Wiki::Images::Allowed(item.icon, true);
+        const auto &imageUrl = catalog ? item.icon : rail.imageUrl;
+        const bool bannerOnly = rows.empty() && rail.images.empty() && rail.stats.empty() && !imageUrl.empty();
+        const auto *railImageTex = Wiki::Images::Get(imageUrl, catalog);
         const float pad = 8.f * ui;
-        const float labelW = std::clamp(w * 0.38f, 92.f * ui, std::min(180.f * ui, w * 0.50f));
-        const float sepLocalX = labelW + 8.f * ui;
-        const float valueLocalX = sepLocalX + 9.f * ui;
-        const float valueW = std::max(36.f * ui, w - valueLocalX - pad);
+        const bool stacked = w < 220.f * ui;
+        const float labelW = stacked ? w - 2.f * pad : std::clamp(w * 0.38f, 92.f * ui, 180.f * ui);
+        const float sepLocalX = pad + labelW + 6.f * ui;
+        const float valueLocalX = stacked ? pad : sepLocalX + 9.f * ui;
+        const float valueW = std::max(1.f, w - valueLocalX - pad);
         const float iconSize = (imageUrl.empty() || bannerOnly) ? 0.f : 42.f * ui;
-        const float titleW = std::max(40.f * ui, w - (iconSize > 0.f ? iconSize + 22.f * ui : 18.f * ui));
+        const float titleW = std::max(40.f * ui, w - (iconSize > 0.f ? iconSize + 28.f * ui : 20.f * ui));
         const float titleH = Gw2Ui::MeasureWrappedHeight(title.c_str(), kRailTitleFs, titleW);
         const float headerH = std::ceil(std::max(64.f * ui, titleH + 22.f * ui));
 
-        std::vector<float> rowHeights;
-        rowHeights.reserve(rows.size());
+        std::vector<RailRowLayout> layouts;
+        layouts.reserve(rows.size());
         const float bannerW = std::max(1.f, w - pad * 2.f);
         float bannerH = 0.f;
         if (bannerOnly)
@@ -758,30 +461,30 @@ namespace
             statsBlockH = lineY + statsLineH;
         }
 
-        std::vector<float> imageHeights; // drawn image height (excludes its caption)
+        std::vector<ImVec2> imageHeights; // image, wrapped caption
         imageHeights.reserve(rail.images.size());
         float imagesBlockH = 0.f;
         if (!bannerOnly)
         {
             for (const Wiki::NativeRailImage &im : rail.images)
             {
-                const std::string tid = WikiImageTextureId(im.url);
-                const Texture_t *tex = ImageCache::GetUrl(tid.c_str(), im.url.c_str());
+                const Texture_t *tex = Wiki::Images::Get(im.url);
                 float ih = (tex && tex->Width > 0 && tex->Height > 0)
                                ? bannerW * (float)tex->Height / (float)tex->Width
                                : 120.f * ui;
                 ih = std::clamp(ih, 60.f * ui, 240.f * ui);
-                imageHeights.push_back(ih);
-                imagesBlockH += ih + (im.caption.empty() ? 0.f : 18.f * ui) + 8.f * ui; // image + caption + gap
+                const float captionH = im.caption.empty() ? 0.f
+                    : Gw2Ui::MeasureWrappedHeight(im.caption.c_str(), 14.f, bannerW) + 4.f * ui;
+                imageHeights.emplace_back(ih, captionH);
+                imagesBlockH += ih + captionH + 8.f * ui;
             }
         }
 
         float rowsH = 0.f;
         for (const Wiki::NativeRailRow &row : rows)
         {
-            const float h = RailRowHeight(row, labelW, valueW);
-            rowHeights.push_back(h);
-            rowsH += h;
+            layouts.push_back(MeasureRailRow(row, labelW, valueW, stacked, page.expanded.count(row.disclosure) != 0));
+            rowsH += layouts.back().height;
         }
 
         // bodyH must be summed with the SAME increments the draw pass applies to `y` below.
@@ -838,7 +541,7 @@ namespace
             {
                 Gw2Ui::Tooltip("Open image");
                 if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
-                    OpenLightbox(FullSizeWikiImage(imageUrl));
+                    OpenLightbox(imageUrl, catalog);
             }
         }
 
@@ -865,7 +568,7 @@ namespace
             {
                 Gw2Ui::Tooltip("Open image");
                 if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
-                    OpenLightbox(FullSizeWikiImage(imageUrl));
+                    OpenLightbox(imageUrl, catalog);
             }
         }
 
@@ -889,8 +592,7 @@ namespace
                                    st.count.c_str(), Gw2Ui::HAlign::Left, Gw2Ui::VAlign::Middle,
                                    IM_COL32(245, 236, 214, 255), true, nullptr, kRailStatFs);
                     const ImVec2 ic(sp.x + tw + statsTextGap, sp.y + (statsLineH - statsIcon) * 0.5f);
-                    const std::string tid = WikiImageTextureId(st.iconUrl);
-                    if (const Texture_t *itex = ImageCache::GetUrl(tid.c_str(), st.iconUrl.c_str()))
+                    if (const Texture_t *itex = Wiki::Images::Get(st.iconUrl))
                         dl->AddImage((ImTextureID)itex->Resource, ic, ImVec2(ic.x + statsIcon, ic.y + statsIcon));
                     if (!st.label.empty() &&
                         ImGui::IsMouseHoveringRect(sp, ImVec2(sp.x + tw + statsTextGap + statsIcon, sp.y + statsLineH)))
@@ -906,7 +608,7 @@ namespace
                 for (size_t i = 0; i < rail.images.size(); ++i)
                 {
                     const Wiki::NativeRailImage &im = rail.images[i];
-                    const float ih = imageHeights[i];
+                    const auto [ih, captionH] = imageHeights[i];
                     const ImVec2 ia(std::floor(p.x + pad), std::floor(y));
                     const ImVec2 ib(std::floor(p.x + w - pad), std::floor(y + ih));
                     ImGui::PushID((int)i);
@@ -916,8 +618,7 @@ namespace
                     ImGui::PopID();
                     if (imageHovered)
                         ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-                    const std::string tid = WikiImageTextureId(im.url);
-                    if (const Texture_t *tex = ImageCache::GetUrl(tid.c_str(), im.url.c_str()))
+                    if (const Texture_t *tex = Wiki::Images::Get(im.url))
                     {
                         dl->AddRectFilled(ImVec2(ia.x - ui, ia.y - ui), ImVec2(ib.x + ui, ib.y + ui), IM_COL32(0, 0, 0, 120));
                         dl->AddImage((ImTextureID)tex->Resource, ia, ib);
@@ -931,15 +632,15 @@ namespace
                     {
                         Gw2Ui::Tooltip("Open image");
                         if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
-                            OpenLightbox(FullSizeWikiImage(im.url));
+                            OpenLightbox(im.url);
                     }
                     y += ih;
                     if (!im.caption.empty())
                     {
-                        Gw2Ui::LabelDL(dl, ImVec2(p.x + pad, y + 2.f * ui), ImVec2(p.x + w - pad, y + 18.f * ui),
+                        Gw2Ui::LabelDL(dl, ImVec2(p.x + pad, y + 2.f * ui), ImVec2(p.x + w - pad, y + captionH),
                                        im.caption.c_str(), Gw2Ui::HAlign::Center, Gw2Ui::VAlign::Middle,
-                                       IM_COL32(206, 198, 178, 255), true, nullptr, 14.f);
-                        y += 18.f * ui;
+                                       IM_COL32(206, 198, 178, 255), true, nullptr, 14.f, bannerW);
+                        y += captionH;
                     }
                     y += 8.f * ui;
                 }
@@ -951,30 +652,29 @@ namespace
                 y += 12.f * ui;
                 const float rowsTop = y;
                 const float sepX = std::floor(p.x + sepLocalX);
-                dl->AddRectFilled(ImVec2(sepX - ui, rowsTop + 2.f * ui), ImVec2(sepX + ui, rowsTop + rowsH - 2.f * ui),
+                if (!stacked)
+                    dl->AddRectFilled(ImVec2(sepX - ui, rowsTop + 2.f * ui), ImVec2(sepX + ui, rowsTop + rowsH - 2.f * ui),
                                   IM_COL32(196, 72, 24, 235));
                 for (int ri = 0; ri < (int)rows.size(); ++ri)
                 {
                     const Wiki::NativeRailRow &row = rows[ri];
-                    const float rowH = rowHeights[ri];
+                    const auto &layout = layouts[ri];
+                    const float rowH = layout.height;
                     const ImVec2 ra(p.x + ui, y);
                     const ImVec2 rb(p.x + w - ui, y + rowH);
                     if (ri & 1)
                         dl->AddRectFilled(ra, rb, IM_COL32(0, 0, 0, 22));
 
-                    Gw2Ui::LabelDL(dl, ImVec2(p.x + 6.f * ui, y + 3.f * ui), ImVec2(sepX - 8.f * ui, y + rowH - 3.f * ui),
-                                   row.label.c_str(), Gw2Ui::HAlign::Right, Gw2Ui::VAlign::Middle,
-                                   IM_COL32(245, 236, 214, 255), true, nullptr, kRailLabelFs, labelW, 1.1f);
+                    const float labelH = stacked ? layout.labelHeight : rowH - 6.f * ui;
+                    const ImVec2 labelPos(p.x + pad, y + 3.f * ui);
+                    Gw2Ui::LabelDL(dl, labelPos, ImVec2(labelPos.x + labelW, labelPos.y + labelH),
+                                   row.label.c_str(), stacked ? Gw2Ui::HAlign::Left : Gw2Ui::HAlign::Right, Gw2Ui::VAlign::Middle,
+                                   Gw2Ui::kTextSelected, true, nullptr, kRailLabelFs, labelW, 1.1f);
 
-                    float vy = y + 4.f * ui;
-                    for (int vi = 0; vi < (int)row.values.size(); ++vi)
-                    {
-                        const Wiki::NativeRailItem &value = row.values[vi];
-                        const float vh = RailValueHeight(value, valueW, kRailValueFs);
-                        DrawRailValue(app, value, ImVec2(p.x + valueLocalX, vy),
-                                      ImVec2(p.x + valueLocalX + valueW, vy + vh), ri, vi);
-                        vy += vh + 2.f * ui;
-                    }
+                    const float vy = y + 4.f * ui + (stacked ? labelH + 3.f * ui : 0.f);
+                    ImGui::PushID(ri);
+                    DrawRailValues(app, row, layout, {p.x + valueLocalX, vy}, valueW, page.expanded);
+                    ImGui::PopID();
                     y += rowH;
                 }
             }
@@ -984,41 +684,44 @@ namespace
         ImGui::Dummy(ImVec2(w, panelH));
     }
 
-    void RebuildDocsIfNeeded(WikiTab &t)
+    PageRenderState PreparePage(const Wiki::Page &page)
     {
-        const Wiki::Page &page = t.page;    // the tab's cached page data
-        PageRenderState &s_page = t.render; // aliases so the existing build body stays unchanged
-        std::string &s_docKey = t.docKey;
+        PageRenderState s_page;
         if (page.html.empty())
-            return;
-        const int contentScaleKey = (int)std::lround(Gw2Ui::GlobalScale() * 100.f);
-        const std::string key = page.title + "|" + std::to_string(page.revid) + "|" +
-                                std::to_string(page.html.size()) + "|" + std::to_string(page.css.size()) + "|" +
-                                std::to_string(Gw2Ui::FontRevision()) + "|" + std::to_string(contentScaleKey);
-        if (s_docKey == key)
-            return;
-
-        s_docKey = key;
-        s_page = PageRenderState{};
-        s_page.key = key;
-        s_page.sanitized = Wiki::SanitizeArticleHtml(page.html, page.displayTitle.empty() ? page.title : page.displayTitle);
-        s_page.nativeRail = Wiki::BuildNativeRail(s_page.sanitized.railHtml,
-                                                  page.displayTitle.empty() ? page.title : page.displayTitle);
-        s_page.css = Wiki::BuildTyrianWikiCss(page.css);
-        s_page.article.container = std::make_unique<Wiki::Container>();
-        s_page.article.container->SetContentScale(Gw2Ui::GlobalScale());
-        s_page.article.container->SetMinimumFontSize(15.f);
-        s_page.article.doc = Wiki::CreateDocument(s_page.sanitized.articleHtml, s_page.css, *s_page.article.container);
+            return s_page;
+        const auto &title = page.displayTitle.empty() ? page.title : page.displayTitle;
+        auto sanitized = Wiki::SanitizeArticleHtml(page.html, title);
+        s_page.nativeRail = Wiki::BuildNativeRail(sanitized.railHtml, title);
+        s_page.article = Wiki::ArticleRenderer(std::move(sanitized.articleHtml), Wiki::BuildTyrianWikiCss(page.css));
 
         // Warm every image this page will draw NOW, in parallel on the ImageCache worker pool,
         // so they download BEFORE litehtml's first layout asks per-<img> -- removes the first-paint blank.
-        for (const std::string &u : s_page.sanitized.imageUrls)
-            PrefetchWikiImage(u);
-        PrefetchWikiImage(s_page.nativeRail.imageUrl);
+        for (const std::string &u : sanitized.imageUrls)
+            Wiki::Images::Prefetch(u);
+        Wiki::Images::Prefetch(s_page.nativeRail.imageUrl);
         for (const Wiki::NativeRailImage &im : s_page.nativeRail.images)
-            PrefetchWikiImage(im.url);
+            Wiki::Images::Prefetch(im.url);
         for (const Wiki::NativeRailStat &st : s_page.nativeRail.stats)
-            PrefetchWikiImage(st.iconUrl);
+            Wiki::Images::Prefetch(st.iconUrl);
+        return s_page;
+    }
+
+    void DeliverRequests(App &app)
+    {
+        for (auto &tab : s_tabs)
+        {
+            auto &nav = tab.nav;
+            nav.ResolveSearch(app.wiki);
+            if (nav.Deliver([&](Wiki::Page &&page) {
+                    auto render = PreparePage(page);
+                    render.pendingAnchor = nav.target.fragment;
+                    if (nav.action == Wiki::Navigation::Refresh)
+                        render.expanded = tab.render.expanded;
+                    tab.render = std::move(render);
+                    tab.page = std::move(page);
+                }))
+                s_tabsDirty = true;
+        }
     }
 
     float ClampFloat(float v, float lo, float hi)
@@ -1073,7 +776,7 @@ namespace
             ImGui::PushID((int)i);
             if (Gw2Ui::MenuItem(values[i].c_str(), false, 26.f * Gw2Ui::GlobalScale(), (int)i))
             {
-                OpenTitle(app, values[i], true);
+                OpenTitle(app, values[i]);
                 ImGui::CloseCurrentPopup();
             }
             ImGui::PopID();
@@ -1114,11 +817,9 @@ namespace
         }
         if (ImGui::BeginPopup("##wikiLibrary"))
         {
-            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - 8.f);
             DrawLibraryList(app, "Bookmarks", app.wiki.Bookmarks());
             ImGui::Dummy(ImVec2(1.f, 6.f));
             DrawLibraryList(app, "History", app.wiki.History());
-            ImGui::PopTextWrapPos();
             ImGui::EndPopup();
         }
     }
@@ -1138,11 +839,21 @@ namespace
             ImGui::Indent(24.f);
             Gw2Ui::Label("External link", Gw2Ui::kTextSelected, true, nullptr, 18.f, 1.6f);
             ImGui::Unindent(24.f);
-            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 520.f);
-            Gw2Ui::Label("This link leaves the Guild Wars 2 Wiki. Choose how to handle it.", Gw2Ui::kTextSub, false, nullptr, 16.f);
-            Gw2Ui::Label(s_externalUrl.c_str(), IM_COL32(135, 190, 255, 255), false, nullptr, 14.f);
-            ImGui::PopTextWrapPos();
-            ImGui::Dummy(ImVec2(1.f, 8.f));
+            const float scale = Gw2Ui::GlobalScale();
+            const auto display = ImGui::GetIO().DisplaySize;
+            const float width = std::min(520.f * scale, std::max(1.f, display.x - 60.f * scale));
+            Gw2Ui::LabelWrapped("This link opens outside the reader.", Gw2Ui::kTextSub, false, nullptr, 16.f, width);
+            const float height = Gw2Ui::MeasureWrappedHeight(s_externalUrl.c_str(), 14.f, width);
+            const float maxHeight = display.y * .35f;
+            if (height > maxHeight)
+            {
+                ImGui::BeginChild("##linkPreview", {width, maxHeight}, false, ImGuiWindowFlags_AlwaysVerticalScrollbar);
+                Gw2Ui::LabelWrapped(s_externalUrl.c_str(), IM_COL32(135, 190, 255, 255), false, nullptr, 14.f);
+                ImGui::EndChild();
+            }
+            else
+                Gw2Ui::LabelWrapped(s_externalUrl.c_str(), IM_COL32(135, 190, 255, 255), false, nullptr, 14.f, width);
+            ImGui::Dummy(ImVec2(1.f, 8.f * scale));
             if (Gw2Ui::ActionButton("Open browser", 130.f, 28.f, Gw2Ui::ActionButtonVariant::Primary))
             {
                 OpenBrowser(s_externalUrl);
@@ -1204,7 +915,7 @@ namespace
                 ImGui::PushID((int)i);
                 if (Gw2Ui::MenuItem(values[i].c_str(), false, 30.f, (int)i))
                 {
-                    OpenTitle(app, values[i], true);
+                    OpenTitle(app, values[i]);
                     s_activeTab = 0;
                 }
                 ImGui::PopID();
@@ -1214,8 +925,8 @@ namespace
 
     std::string TabLabel(const WikiTab &tb)
     {
-        if (!tb.pendingTitle.empty() && tb.page.html.empty())
-            return tb.pendingTitle;
+        if (!tb.nav.target.title.empty() && tb.page.html.empty())
+            return tb.nav.target.title;
         if (!tb.page.displayTitle.empty())
             return tb.page.displayTitle;
         if (!tb.page.title.empty())
@@ -1229,13 +940,8 @@ namespace
         s_artTab = i;
         s_tabsDirty = true;
         WikiTab &tb = s_tabs[i];
-        // Lazy-load a restored-but-never-rendered tab (its title is remembered but nothing's loaded yet).
-        if (!tb.render.article.doc && tb.page.html.empty() && tb.pendingTitle.empty() && !tb.page.title.empty())
-        {
-            tb.pendingTitle = tb.page.title;
-            app.wiki.OpenPage(tb.page.title);
-        }
-        CopyToQuery(tb.page.title.empty() ? tb.pendingTitle : tb.page.title); // sync the search box to the active tab
+        if (tb.page.html.empty() && !tb.nav.request && tb.nav.error.empty() && !tb.nav.target.title.empty())
+            tb.nav.Start(app.wiki, tb.nav.target, Wiki::Navigation::Restore);
     }
     void NewTab(App &)
     {
@@ -1243,8 +949,7 @@ namespace
         s_tabs.back().uid = s_nextUid++;
         s_artTab = (int)s_tabs.size() - 1;
         s_tabsDirty = true;
-        s_query[0] = '\0';
-        s_searchPanelOpen = true; // a blank tab -> open search so the user can pick an article
+        Active().nav.searchOpen = true;
     }
     void CloseTab(App &app, int i)
     {
@@ -1265,13 +970,14 @@ namespace
             SwitchTab(app, s_artTab);
     }
     // Open an article from OUTSIDE the reader (item/fish right-click, OpenWiki). If the active tab already has
-    // content, open in a NEW tab so it does not replace  what the user is reading; otherwise reuse the blank tab.
+    // content, open in a NEW tab so it does not replace what the user is reading; otherwise reuse the blank tab.
     void OpenExternal(App &app, const std::string &titleOrUrl)
     {
         WikiTab &a = Active();
-        if (!a.page.title.empty() || !a.pendingTitle.empty() || a.render.article.doc)
+        if (!a.nav.SavedDestination().title.empty() || !Trim(a.nav.query).empty())
             NewTab(app);
-        OpenTitle(app, titleOrUrl, true);
+        s_activeTab = 0;
+        OpenTitle(app, titleOrUrl);
     }
     // The article TAB STRIP. Each tab is the SAME frame primitive as the reader's chrome buttons
     // (Gw2Ui::ActionButtonFrame) so it matches them 1:1 -- square 3px corners, same fill/border/sheen/hover.
@@ -1287,13 +993,28 @@ namespace
         const ImVec2 start = ImGui::GetCursorScreenPos();
         float x = start.x;
         int switchTo = -1, closeIdx = -1;
-        bool addTab = false;
-        for (int i = 0; i < (int)s_tabs.size(); ++i)
+        Active(); // Ensure the initial blank tab exists before measuring the strip.
+        std::vector<float> widths;
+        widths.reserve(s_tabs.size());
+        for (const auto &tab : s_tabs)
+            widths.push_back(std::min(maxW, padL + Gw2Ui::MeasureWidth(TabLabel(tab).c_str(), fs) + closeW + 4.f * ui));
+        const float available = ImGui::GetContentRegionAvail().x;
+        const auto range = Gw2Ui::VisibleTabs(widths, s_artTab, available - h - gap, gap, h);
+        if (range.overflow)
         {
-            const std::string lbl = TabLabel(s_tabs[i]);
-            const float tw = std::min(maxW, padL + Gw2Ui::MeasureWidth(lbl.c_str(), fs) + closeW + 4.f * ui);
+            Render::GlyphStyle left;
+            left.mirrorX = true;
+            if (DrawIconActionAt("##wtPrev", x, start.y, h, h, "Previous tab", s_artTab == 0, Render::Glyph::CaretRight, left))
+                switchTo = s_artTab - 1;
+            x += h + gap;
+        }
+        for (int i = range.first; i < range.end; ++i)
+        {
+            const float tw = std::min(range.maxWidth, widths[i]);
+            const auto title = TabLabel(s_tabs[i]);
+            const auto lbl = Gw2Ui::Ellipsize(title, fs, tw - padL - closeW);
             const bool active = (i == s_artTab);
-            ImGui::PushID(i);
+            ImGui::PushID(int(s_tabs[i].uid));
             ImGui::SetCursorScreenPos(ImVec2(std::floor(x), std::floor(start.y)));
             const Gw2Ui::ActionButtonResult r = Gw2Ui::ActionButtonFramePx(
                 "##wt", ImVec2(tw, h),
@@ -1308,6 +1029,7 @@ namespace
             const bool overX = r.hovered && ImGui::IsMouseHoveringRect(ImVec2(r.max.x - closeW, r.min.y), ImVec2(r.max.x, r.max.y));
             Render::DrawGlyph(dl, ImVec2(r.max.x - closeW * 0.5f, (r.min.y + r.max.y) * 0.5f), 11.f * ui, Render::Glyph::Cross,
                               overX ? Gw2Ui::kTextSelected : IM_COL32(168, 150, 110, 220), {});
+            if (r.hovered && !overX && lbl != title) Gw2Ui::Tooltip(title.c_str());
             const bool midClose = r.hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Middle);
             if (midClose || (r.clicked && overX))
                 closeIdx = i;
@@ -1316,9 +1038,14 @@ namespace
             ImGui::PopID();
             x += tw + gap;
         }
-        // "+" new tab -- identical to a chrome icon button (same ActionButtonFrame + glyph helper).
-        if (DrawIconActionAt("##wtAdd", x, start.y, h, h, "New tab", false, Render::Glyph::Plus))
-            addTab = true;
+        if (range.overflow)
+        {
+            x = start.x + available - 2.f * h - gap;
+            if (DrawIconActionAt("##wtNext", x, start.y, h, h, "Next tab", s_artTab + 1 == int(s_tabs.size()), Render::Glyph::CaretRight))
+                switchTo = s_artTab + 1;
+            x += h + gap;
+        }
+        const bool addTab = DrawIconActionAt("##wtAdd", x, start.y, h, h, "New tab", false, Render::Glyph::Plus);
         if (closeIdx >= 0)
             CloseTab(app, closeIdx);
         else if (switchTo >= 0)
@@ -1348,41 +1075,33 @@ namespace
         const float navClusterW = navW + gap + navW + majorGap;
         const float actionClusterW = iconW + gap + iconW + majorGap + iconW + gap + iconW;
         const float minSearchW = 220.f * ui;
-        const bool stacked = rowAvailW < navClusterW + minSearchW + gap + goW + gap + actionClusterW;
+        const float pctW = std::max(64.f * ui, Gw2Ui::ActionButtonSize("200%").x);
+        const float zoomW = 3.f * iconW + pctW + 3.f * gap;
+        const float controlsW = navClusterW + actionClusterW + majorGap + zoomW;
+        const bool stacked = rowAvailW < controlsW + minSearchW + gap + goW + gap;
+        const bool zoomRow = rowAvailW < controlsW;
+        const bool actionsRow = rowAvailW < navClusterW + actionClusterW;
 
         auto drawNav = [&](float x, float y)
         {
             Render::GlyphStyle backStyle;
             backStyle.mirrorX = true; // CaretRight mirrored -> points left
-            if (DrawIconActionAt("##wikiBack", x, y, navW, buttonH, "Back", t.back.empty(), Render::Glyph::CaretRight, backStyle))
-            {
-                const std::string cur = t.page.title;
-                const std::string title = t.back.back();
-                t.back.pop_back();
-                if (!cur.empty())
-                    t.forward.push_back(cur);
-                OpenTitle(app, title, false);
-            }
+            if (DrawIconActionAt("##wikiBack", x, y, navW, buttonH, "Back", t.nav.back.empty(),
+                                 Render::Glyph::CaretRight, backStyle))
+                t.nav.Start(app.wiki, t.nav.back.back(), Wiki::Navigation::Back);
             x += navW + gap;
-            if (DrawIconActionAt("##wikiFwd", x, y, navW, buttonH, "Forward", t.forward.empty(), Render::Glyph::CaretRight))
-            {
-                const std::string cur = t.page.title;
-                const std::string title = t.forward.back();
-                t.forward.pop_back();
-                if (!cur.empty())
-                    t.back.push_back(cur);
-                OpenTitle(app, title, false);
-            }
+            if (DrawIconActionAt("##wikiFwd", x, y, navW, buttonH, "Forward", t.nav.forward.empty(),
+                                 Render::Glyph::CaretRight))
+                t.nav.Start(app.wiki, t.nav.forward.back(), Wiki::Navigation::Forward);
         };
 
         auto drawActions = [&](float x, float y)
         {
-            const bool hasPage = !t.page.title.empty();
+            const bool hasPage = !t.page.html.empty();
             if (DrawIconActionAt("##wikiRefresh", x, y, iconW, buttonH, "Refresh this article", !hasPage,
                                  Render::Glyph::Refresh))
             {
-                t.pendingTitle = t.page.title;
-                app.wiki.OpenPage(t.page.title, /*forceRefresh*/ true);
+                t.nav.Start(app.wiki, t.nav.current, Wiki::Navigation::Refresh);
             }
             x += iconW + gap;
 
@@ -1397,7 +1116,7 @@ namespace
 
             if (DrawIconActionAt("##wikiBrowser", x, y, iconW, buttonH, "Open current page in your browser",
                                  t.page.canonicalUrl.empty(), Render::Glyph::Globe))
-                OpenBrowser(t.page.canonicalUrl);
+                OpenBrowser(WithFragment(t.page.canonicalUrl, t.nav.current.fragment));
             x += iconW + gap;
 
             if (DrawIconActionAt("##wikiLibrary", x, y, iconW, buttonH, "Bookmarks / Recent / History", false, Render::Glyph::Book))
@@ -1409,160 +1128,111 @@ namespace
             }
         };
 
-        float x = rowStart.x;
-        const float btnY = std::floor(rowStart.y + (rowH - buttonH) * 0.5f);
-        const float searchY = std::floor(rowStart.y + (rowH - searchH) * 0.5f);
-        if (stacked)
+        auto drawZoom = [&](float x, float y)
         {
-            drawNav(x, btnY);
-            drawActions(std::max(rowStart.x + navClusterW, rightEdge - actionClusterW), btnY);
-            DrawLibraryPopup(app);
-
-            const float searchRowY = rowStart.y + rowH + 4.f * ui;
-            const float searchRowH = std::max(buttonH, searchH);
-            const float stackedSearchW = std::max(1.f, rowAvailW - gap - goW);
-            ImGui::SetCursorScreenPos(ImVec2(std::floor(rowStart.x), std::floor(searchRowY + (searchRowH - searchH) * 0.5f)));
-            if (Gw2Ui::SearchBox("##wikiSearch", s_query, sizeof(s_query), stackedSearchW, "Search the Guild Wars 2 Wiki..."))
+            namespace Scale = Gw2Ui::Scale;
+            auto &zoom = app.config.wikiZoom;
+            const int index = Scale::Index(zoom.Effective(app.config.uiScale));
+            auto set = [&](float scale)
             {
-                s_searchEditedAt = ImGui::GetTime();
-                s_searchPanelOpen = true;
-                s_goPendingQuery.clear();
+                zoom.Set(scale);
+                app.settingsDirty = true;
+            };
+            if (DrawIconActionAt("##zoomOut", x, y, iconW, buttonH, "Zoom out", index == 0, Render::Glyph::Minus))
+                set(Scale::Value(index - 1));
+            x += iconW + gap;
+            if (DrawTextActionAt(Scale::Labels()[index], x, y, pctW, buttonH, Gw2Ui::ActionButtonVariant::Normal,
+                                 "Reset wiki content to 100%"))
+                set(1.f);
+            x += pctW + gap;
+            if (DrawIconActionAt("##zoomIn", x, y, iconW, buttonH, "Zoom in", index == Scale::Count - 1, Render::Glyph::Plus))
+                set(Scale::Value(index + 1));
+            x += iconW + gap;
+            const char *tip = zoom.follow ? "Following global UI scale. Click to use independent wiki zoom."
+                                          : "Independent wiki zoom. Click to follow global UI scale.";
+            ImGui::SetCursorScreenPos({std::floor(x), std::floor(y)});
+            if (Gw2Ui::SelectableChip("##wikiFollow", zoom.follow, {iconW, buttonH}, nullptr, 14.f, tip,
+                                      [&](ImDrawList *dl, ImVec2 center, float size)
+                                      { Render::DrawGlyph(dl, center, size, Render::Glyph::Sync,
+                                                          zoom.follow ? Gw2Ui::kGold : Gw2Ui::kTextSub); }))
+            {
+                zoom.Follow(!zoom.follow, app.config.uiScale);
+                app.settingsDirty = true;
             }
-            ImGui::SetCursorScreenPos(ImVec2(std::floor(rowStart.x + stackedSearchW + gap), std::floor(searchRowY + (searchRowH - buttonH) * 0.5f)));
-            if (DrawTextActionAt("Go", rowStart.x + stackedSearchW + gap, searchRowY + (searchRowH - buttonH) * 0.5f,
-                                 goW, buttonH, Gw2Ui::ActionButtonVariant::Primary))
-                SubmitSearchOrOpen(app);
+        };
 
-            const std::string q = Trim(s_query);
-            if (q.size() >= 2 && NormalizeTitle(s_lastSearchQuery) != NormalizeTitle(q) &&
-                ImGui::GetTime() - s_searchEditedAt > 0.35 && !app.wiki.IsSearching())
-                RequestSearch(app, q);
-
-            ImGui::SetCursorScreenPos(ImVec2(rowStart.x, searchRowY + searchRowH));
-            return;
-        }
-
-        Render::GlyphStyle backStyle;
-        backStyle.mirrorX = true; // CaretRight mirrored -> points left
-        if (DrawIconActionAt("##wikiBack", x, btnY, navW, buttonH, "Back", t.back.empty(), Render::Glyph::CaretRight, backStyle))
-        {
-            const std::string cur = t.page.title;
-            const std::string title = t.back.back();
-            t.back.pop_back();
-            if (!cur.empty())
-                t.forward.push_back(cur);
-            OpenTitle(app, title, false);
-        }
-        x += navW + gap;
-        if (DrawIconActionAt("##wikiFwd", x, btnY, navW, buttonH, "Forward", t.forward.empty(), Render::Glyph::CaretRight))
-        {
-            const std::string cur = t.page.title;
-            const std::string title = t.forward.back();
-            t.forward.pop_back();
-            if (!cur.empty())
-                t.back.push_back(cur);
-            OpenTitle(app, title, false);
-        }
-        x += navW + majorGap;
-
-        const float afterSearchW =
-            gap + goW +
-            gap + iconW +  // refresh
-            gap + iconW +  // star
-            majorGap + iconW + // browser (globe)
-            gap + iconW;   // library (book)
-        const float searchW = std::max(120.f * ui, rightEdge - x - afterSearchW);
-        ImGui::SetCursorScreenPos(ImVec2(std::floor(x), searchY));
-        if (Gw2Ui::SearchBox("##wikiSearch", s_query, sizeof(s_query), searchW, "Search the Guild Wars 2 Wiki..."))
-        {
-            s_searchEditedAt = ImGui::GetTime();
-            s_searchPanelOpen = true;
-            s_goPendingQuery.clear();
-        }
-
-        const std::string q = Trim(s_query);
-        if (q.size() >= 2 && NormalizeTitle(s_lastSearchQuery) != NormalizeTitle(q) &&
-            ImGui::GetTime() - s_searchEditedAt > 0.35 && !app.wiki.IsSearching())
-            RequestSearch(app, q);
-
-        x += searchW + gap;
-        if (DrawTextActionAt("Go", x, btnY, goW, buttonH, Gw2Ui::ActionButtonVariant::Primary))
-            SubmitSearchOrOpen(app);
-        x += goW + gap;
-
-        const bool hasPage = !t.page.title.empty();
-        if (DrawIconActionAt("##wikiRefresh", x, btnY, iconW, buttonH, "Refresh this article", !hasPage,
-                             Render::Glyph::Refresh))
-        {
-            t.pendingTitle = t.page.title;
-            app.wiki.OpenPage(t.page.title, /*forceRefresh*/ true);
-        } // re-load THIS tab
-        x += iconW + gap;
-
-        const bool bookmarked = app.wiki.IsBookmarked(t.page.title);
-        Render::GlyphStyle starStyle;
-        starStyle.filled = bookmarked;
-        if (DrawIconActionAt("##wikiBookmark", x, btnY, iconW, buttonH, bookmarked ? "Remove bookmark" : "Bookmark this article",
-                             !hasPage, Render::Glyph::Star, starStyle,
-                             bookmarked ? Gw2Ui::ActionButtonVariant::Primary : Gw2Ui::ActionButtonVariant::Normal))
-            app.wiki.ToggleBookmark(t.page.title);
-        x += iconW + majorGap;
-
-        if (DrawIconActionAt("##wikiBrowser", x, btnY, iconW, buttonH, "Open current page in your browser",
-                             t.page.canonicalUrl.empty(), Render::Glyph::Globe))
-            OpenBrowser(t.page.canonicalUrl);
-        x += iconW + gap;
-
-        if (DrawIconActionAt("##wikiLibrary", x, btnY, iconW, buttonH, "Bookmarks / Recent / History", false, Render::Glyph::Book))
-        {
-            s_libraryOpen = true;
-            s_libraryAnchorMin = ImGui::GetItemRectMin();
-            s_libraryAnchorMax = ImGui::GetItemRectMax();
-            s_libraryAnchorValid = true;
-        }
+        // Place each cluster once. Narrow windows move whole clusters to the next row.
+        const float pitch = rowH + 4.f * ui;
+        const float btnY = rowStart.y + (rowH - buttonH) * 0.5f;
+        const float actionsX = rightEdge - actionClusterW - (zoomRow ? 0.f : majorGap + zoomW);
+        drawNav(rowStart.x, btnY);
+        drawActions(actionsX, btnY + (actionsRow ? pitch : 0.f));
         DrawLibraryPopup(app);
-        ImGui::SetCursorScreenPos(ImVec2(rowStart.x, rowStart.y + rowH));
+        drawZoom(rightEdge - zoomW, btnY + (int(actionsRow) + int(zoomRow)) * pitch);
+
+        const float searchX = rowStart.x + (stacked ? 0.f : navClusterW);
+        const float searchY = rowStart.y + (int(stacked) + int(actionsRow) + int(zoomRow)) * pitch;
+        const float goX = (stacked ? rightEdge : actionsX - gap) - goW;
+        ImGui::SetCursorScreenPos({std::floor(searchX), std::floor(searchY + (rowH - searchH) * 0.5f)});
+        if (Gw2Ui::SearchBox("##wikiSearch", t.nav.query, sizeof(t.nav.query), std::max(1.f, goX - gap - searchX),
+                             "Search the Guild Wars 2 Wiki..."))
+        {
+            t.nav.editedAt = ImGui::GetTime();
+            t.nav.CloseSearch();
+            t.nav.searchOpen = true;
+        }
+        if (DrawTextActionAt("Go", goX, searchY + (rowH - buttonH) * 0.5f, goW, buttonH, Gw2Ui::ActionButtonVariant::Primary))
+            SubmitSearchOrOpen(app);
+        const std::string q = Trim(t.nav.query);
+        if (t.nav.searchOpen && !t.nav.search && q.size() >= 2 && !Wiki::IsArticleUrl(q) &&
+            ImGui::GetTime() - t.nav.editedAt > 0.35)
+            t.nav.Search(app.wiki, q, false);
+        ImGui::SetCursorScreenPos(ImVec2(rowStart.x, searchY + rowH));
     }
 
     void DrawSearchPanel(App &app)
     {
-        const std::string q = Trim(s_query);
-        if (!s_searchPanelOpen || q.size() < 2)
+        auto &nav = Active().nav;
+        const std::string q = Trim(nav.query);
+        if (!nav.searchOpen || q.size() < 2)
             return;
 
-        const bool resultsForQuery = SearchResultsMatchQuery(app, q);
-        const auto &results = app.wiki.SearchResults();
+        const auto search = nav.search;
         const float ui = Gw2Ui::GlobalScale();
         const float panelH = 170.f * ui;
         ImGui::BeginChild("##wikiSearchResults", ImVec2(ImGui::GetContentRegionAvail().x, panelH), true,
                           ImGuiWindowFlags_AlwaysVerticalScrollbar);
         Gw2Ui::SectionHeader("Search results", nullptr, 16.f, Gw2Ui::kTextSelected, false);
 
-        if (app.wiki.IsSearching() && NormalizeTitle(app.wiki.SearchLoadingQuery()) == NormalizeTitle(q))
+        if (search && search->Loading())
         {
             Gw2Ui::Label("Searching...", Gw2Ui::kTextSub, false, nullptr, 16.f);
         }
-        else if (!resultsForQuery)
+        else if (!search)
         {
             Gw2Ui::Label("Type to search or press Go.", Gw2Ui::kTextSub, false, nullptr, 16.f);
         }
-        else if (results.empty())
+        else if (search->status != Wiki::RequestStatus::Success)
         {
-            const std::string &err = app.wiki.SearchError();
-            Gw2Ui::Label(err.empty() ? "No matching wiki articles." : err.c_str(),
-                         Gw2Ui::kTextDim, false, nullptr, 16.f);
+            Gw2Ui::LabelWrapped(search->error.empty() ? "Search cancelled." : search->error.c_str(), Gw2Ui::kTextSub, false, nullptr, 16.f);
+            if (Gw2Ui::ActionButton("Retry")) nav.Search(app.wiki, q, nav.submit, true);
+        }
+        else if (search->value.empty())
+        {
+            Gw2Ui::Label("No matching wiki articles.", Gw2Ui::kTextDim, false, nullptr, 16.f);
         }
         else
         {
+            const auto &results = search->value;
             for (size_t i = 0; i < results.size(); ++i)
             {
                 ImGui::PushID((int)i);
                 if (Gw2Ui::MenuItem(results[i].title.c_str(), false, 28.f * ui, (int)i))
-                    OpenTitle(app, results[i].title, true);
+                    OpenTitle(app, results[i].title);
                 if (!results[i].snippet.empty())
                 {
                     ImGui::Indent(12.f * ui);
-                    Gw2Ui::Label(results[i].snippet.c_str(), Gw2Ui::kTextSub, false, nullptr, 14.f);
+                    Gw2Ui::LabelWrapped(results[i].snippet.c_str(), Gw2Ui::kTextSub, false, nullptr, 14.f);
                     ImGui::Unindent(12.f * ui);
                 }
                 ImGui::PopID();
@@ -1575,15 +1245,21 @@ namespace
     void DrawRail(App &app, float railW, float height)
     {
         WikiTab &t = Active();
-        const float ui = Gw2Ui::GlobalScale();
+        const float ui = app.config.wikiZoom.Effective(app.config.uiScale);
+        Gw2Ui::PushTextScale(ui / Gw2Ui::GlobalScale());
+        ImGui::PushID(int(t.uid));
         ImGui::BeginChild("##wikiRail", ImVec2(railW, height), false, ImGuiWindowFlags_AlwaysVerticalScrollbar);
+        if (t.render.newRail)
+        {
+            ImGui::SetScrollY(0);
+            t.render.newRail = false;
+        }
         const ImVec2 railCursor = ImGui::GetCursorScreenPos();
         const float railAvailW = ImGui::GetContentRegionAvail().x;
-        const float gutter = ImGui::GetStyle().ScrollbarSize + 6.f * ui;
-        const float laneW = std::max(80.f * ui, railAvailW - gutter);
+        const float laneW = std::max(1.f, railAvailW - 4.f * ui);
         if (!t.page.html.empty())
         {
-            DrawNativeRail(app, t.render.nativeRail, laneW);
+            DrawNativeRail(app, t.render, laneW);
             ImGui::SetCursorScreenPos(ImVec2(railCursor.x, ImGui::GetCursorScreenPos().y));
             ImGui::Dummy(ImVec2(1.f, 8.f * ui));
         }
@@ -1606,8 +1282,8 @@ namespace
                 {
                     const Wiki::Section &sec = page.sections[i];
                     const float indent = (float)std::max(0, sec.level - 2) * 14.f * ui;
-                    const float rowLeft = cardLeft + indent;
-                    const float rowRight = std::max(rowLeft + 40.f * ui, cardRight);
+                    const float rowLeft = cardLeft + std::min(indent, (cardRight - cardLeft) * 0.35f);
+                    const float rowRight = cardRight;
                     // Wrap long entries (e.g. "Ascalon Explorer achievement") to the card's inner width instead of
                     // bleeding past the border. fontSize 0 == the same default size LabelDL uses, so MeasureWrappedHeight
                     // matches the draw exactly; the row grows to fit the wrapped text.
@@ -1625,46 +1301,51 @@ namespace
                                    IM_COL32(255, 255, 255, 255), true, nullptr, 0.f, textW);
                     ImGui::PopID();
                     if (clicked)
-                        s_pendingArticleAnchor = sec.anchor;
+                        JumpToSection(t, sec.anchor);
                 }
             }
             Gw2Ui::EndCard();
         }
         ImGui::EndChild();
+        ImGui::PopID();
+        Gw2Ui::PopTextScale();
     }
 
-    void DrawArticle(App &app, float width, float height)
+    void DrawArticle(App &app, float width, float height, float zoom, bool resizing)
     {
         WikiTab &t = Active();
         char childId[24];
         std::snprintf(childId, sizeof(childId), "##wikiArt%u", t.uid); // per-tab scroll memory
-        ImGui::BeginChild(childId, ImVec2(width, height), false, ImGuiWindowFlags_AlwaysVerticalScrollbar);
-        const float articleAvailW = ImGui::GetContentRegionAvail().x;
-        const float ui = Gw2Ui::GlobalScale();
-        const float scrollbarGutter = ImGui::GetStyle().ScrollbarSize + 10.f * ui;
-        const float docW = std::max(120.f * ui, articleAvailW - scrollbarGutter);
+        // Paint the surface used when compositing translucent article and table backgrounds.
+        const auto bg = Wiki::ArticleBackground;
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(bg.red, bg.green, bg.blue, bg.alpha));
+        const bool visible = ImGui::BeginChild(childId, ImVec2(width, height), false,
+                                               ImGuiWindowFlags_AlwaysVerticalScrollbar | ImGuiWindowFlags_HorizontalScrollbar);
+        ImGui::PopStyleColor();
+        struct ChildScope { ~ChildScope() { ImGui::EndChild(); } } child;
+        if (!visible)
+            return;
         const Wiki::Page &page = t.page;
-        if ((app.wiki.IsLoadingPage() || !t.pendingTitle.empty()) && page.html.empty())
+        if (t.nav.request && page.html.empty())
         {
-            Gw2Ui::EmptyState("Loading wiki article", s_query);
+            Gw2Ui::EmptyState("Loading wiki article", t.nav.target.title.c_str());
         }
-        else if (!page.error.empty() && page.html.empty())
+        else if (!t.nav.error.empty() && page.html.empty())
         {
-            Gw2Ui::EmptyState("Could not load article", page.error.c_str());
+            Gw2Ui::EmptyState("Could not load article", t.nav.target.title.c_str());
         }
-        else if (t.render.article.doc)
+        else if (t.render.article.HasContent())
         {
-            const std::string anchor = s_pendingArticleAnchor;
-            DrawLiteDocument("##wikiArticleDoc", t.render.article, docW, height - 4.f * ui, app,
-                             anchor.empty() ? nullptr : &anchor);
-            if (!anchor.empty())
-                s_pendingArticleAnchor.clear();
-            if (app.wiki.IsLoadingPage())
+            // Measure inside the child after the rail, divider and scrollbars have taken their space.
+            ImVec2 viewport = ImGui::GetContentRegionAvail();
+            viewport.x -= 2.f * Gw2Ui::GlobalScale();
+            DrawLiteDocument(t.render, viewport, zoom, resizing, app);
+            if (t.nav.request)
             {
                 const ImVec2 p = ImGui::GetWindowPos();
                 const ImVec2 s = ImGui::GetWindowSize();
                 Gw2Ui::LabelDL(ImGui::GetWindowDrawList(), ImVec2(p.x, p.y + 8.f), ImVec2(p.x + s.x - 18.f, p.y + 36.f),
-                               "Refreshing...", Gw2Ui::HAlign::Right, Gw2Ui::VAlign::Middle,
+                               t.nav.action == Wiki::Navigation::Refresh ? "Refreshing..." : "Loading...", Gw2Ui::HAlign::Right, Gw2Ui::VAlign::Middle,
                                Gw2Ui::kTextSelected, true, nullptr, 14.f, 0.f, 1.4f);
             }
         }
@@ -1672,7 +1353,6 @@ namespace
         {
             Gw2Ui::EmptyState("Guild Wars 2 Wiki", "Search for an article to open it here.");
         }
-        ImGui::EndChild();
     }
 
     std::string FileNameFromUrl(const std::string &url)
@@ -1731,8 +1411,7 @@ namespace
         dl->AddRectFilled(panelMin, panelMax, IM_COL32(10, 12, 12, 235), 4.f);
         dl->AddRect(panelMin, panelMax, IM_COL32(164, 128, 61, 210), 4.f, 0, 1.f);
 
-        const std::string id = WikiImageTextureId(s_lightboxUrl);
-        const Texture_t *tex = ImageCache::GetUrl(id.c_str(), s_lightboxUrl.c_str());
+        const auto *tex = Wiki::Images::Get(s_lightboxUrl, true);
         const float titleH = 42.f;
         const float pad = 16.f;
         Gw2Ui::LabelDL(dl, ImVec2(panelMin.x + pad, panelMin.y + 9.f), ImVec2(panelMax.x - 96.f, panelMin.y + titleH),
@@ -1779,7 +1458,7 @@ namespace Wiki
     void OpenWiki(App &app, const std::string &titleOrUrl)
     {
         app.state.showWiki = true;
-        OpenExternal(app, titleOrUrl);
+        RequestOpen(titleOrUrl);
     }
 
     void RequestOpen(const std::string &titleOrUrl)
@@ -1804,16 +1483,10 @@ namespace Wiki
                 {
                     s_tabs.push_back(WikiTab{});
                     s_tabs.back().uid = s_nextUid++;
-                    s_tabs.back().page.title = tt; // remembered title -> lazy-loads on first switch
+                    s_tabs.back().nav.target = ParseDestination(tt); // lazy-load on first switch
                 }
                 s_artTab = std::clamp(active, 0, (int)s_tabs.size() - 1);
-                WikiTab &a = s_tabs[s_artTab];
-                if (!a.page.title.empty())
-                {
-                    a.pendingTitle = a.page.title;
-                    app.wiki.OpenPage(a.pendingTitle);
-                    CopyToQuery(a.pendingTitle);
-                }
+                SwitchTab(app, s_artTab);
             }
         }
         // Apply a deferred App-free open (e.g. an item right-click) before the open-state gate.
@@ -1836,8 +1509,10 @@ namespace Wiki
             s_prevWinW = app.config.wikiWindowW;
             s_prevWinH = app.config.wikiWindowH;
         }
+        bool resizing = false;
         if (Gw2Ui::BeginWindow("Tyrian Codex Wiki", &app.state.showWiki, "Tyrian Codex", "Guild Wars 2 wiki",
-                               kWikiTabs, kWikiTabCount, &s_activeTab, &app.config.wikiWindowW, &app.config.wikiWindowH, justOpened))
+                               kWikiTabs, kWikiTabCount, &s_activeTab, &app.config.wikiWindowW, &app.config.wikiWindowH, justOpened,
+                               &resizing))
         {
             // The wiki feeds untrusted HTML/CSS through gumbo + litehtml. The outer entry.cpp Render
             // try/catch already guarantees GW2 can't crash; this LOCAL backstop additionally keeps the
@@ -1846,54 +1521,61 @@ namespace Wiki
             // frame in entry.cpp Render, so it is intentionally NOT called again here.)
             try
             {
-                ResolvePendingGo(app);
+                DeliverRequests(app);
                 if (s_activeTab == 1)
                     DrawListTab(app, "Bookmarks", app.wiki.Bookmarks(), "No bookmarks yet -- open an article and tap the star to add it.");
                 else if (s_activeTab == 2)
                     DrawListTab(app, "History", app.wiki.History(), "No history yet -- pages you open appear here.");
                 else
                 {
-                    // The service loads ONE page at a time; deliver a completed load into the tab that requested it
-                    // (the active tab), then (re)build THAT tab's litehtml doc. Switching to an already-built tab does
-                    // not re-load -- its page + render are cached, so RebuildDocsIfNeeded is a no-op.
-                    {
-                        WikiTab &t = Active();
-                        if (!t.pendingTitle.empty() && !app.wiki.IsLoadingPage() && !app.wiki.CurrentPage().title.empty())
-                        {
-                            t.page = app.wiki.CurrentPage(); // copy the service's loaded page into the active tab
-                            t.pendingTitle.clear();
-                            s_tabsDirty = true; // the tab's title resolved -> persist the canonical title
-                        }
-                        RebuildDocsIfNeeded(t);
-                    }
-
                     DrawTabStrip(app);
+                    auto &tab = Active();
+                    ImGui::PushID(int(tab.uid));
                     DrawTopBar(app);
                     ImGui::Dummy(ImVec2(1.f, 8.f));
                     DrawSearchPanel(app);
+                    auto &nav = tab.nav;
+                    if (!nav.error.empty())
+                    {
+                        ImGui::PushID("pageError");
+                        const auto message = nav.target.title + " - " + nav.error;
+                        if (Gw2Ui::ActionButton("Retry", 78.f)) nav.Start(app.wiki, nav.target, nav.action);
+                        ImGui::SameLine();
+                        Gw2Ui::LabelWrapped(message.c_str(), Gw2Ui::kTextSub, false, nullptr, 16.f);
+                        ImGui::PopID();
+                    }
+                    ImGui::PopID();
 
-                    float &railW = app.config.wikiRailW;
+                    float railW = app.config.wikiRailW;
                     const float ui = Gw2Ui::GlobalScale();
                     const float gap = 8.f * ui;
                     const ImVec2 avail = ImGui::GetContentRegionAvail();
                     const float height = std::max(80.f, avail.y);
-                    const float railMinW = kRailMinW * ui;
+                    const float zoom = app.config.wikiZoom.Effective(app.config.uiScale);
+                    const float railMinW = std::max(kRailMinW * ui, 145.f * zoom + ImGui::GetStyle().ScrollbarSize);
                     const float articleMinW = 360.f * ui;
-                    const bool sideBySide = avail.x >= railMinW + gap * 2.f + articleMinW;
+                    // Half the splitter extends past its center, then a full gap precedes the article.
+                    const float dividerW = gap * 2.5f;
+                    const bool sideBySide = avail.x >= railMinW + dividerW + articleMinW;
 
                     if (sideBySide)
                     {
-                        const float railMaxW = std::max(railMinW + 10.f * ui, std::min(avail.x * 0.48f, avail.x - articleMinW - gap * 2.f));
+                        const float railMaxW = std::max(railMinW, std::min(avail.x * 0.48f, avail.x - articleMinW - dividerW));
                         railW = std::clamp(railW, railMinW, railMaxW);
                         const float splitterX = ImGui::GetCursorScreenPos().x + railW + gap;
 
                         DrawRail(app, railW, height);
                         ImGui::SameLine(0.f, gap);
+                        bool splitting = false;
                         if (Gw2Ui::VSplitter("##wikiRailSplit", splitterX, ImGui::GetCursorScreenPos().y, height,
-                                             &railW, railMinW, railMaxW))
-                            app.settingsDirty = true; // persist the rail width on drag
+                                             &railW, railMinW, railMaxW, &splitting))
+                        {
+                            app.config.wikiRailW = railW;
+                            app.settingsDirty = true;
+                        }
                         ImGui::SameLine(0.f, gap);
-                        DrawArticle(app, std::max(articleMinW, ImGui::GetContentRegionAvail().x), height);
+                        DrawArticle(app, std::max(1.f, ImGui::GetContentRegionAvail().x), height,
+                                    zoom, resizing || splitting);
                     }
                     else
                     {
@@ -1901,7 +1583,7 @@ namespace Wiki
                         DrawRail(app, avail.x, railH);
                         ImGui::Dummy(ImVec2(1.f, gap));
                         DrawArticle(app, std::max(120.f * ui, ImGui::GetContentRegionAvail().x),
-                                    std::max(80.f * ui, height - railH - gap));
+                                    std::max(80.f * ui, height - railH - gap), zoom, resizing);
                     }
 
                     DrawLightbox();
@@ -1934,7 +1616,10 @@ namespace Wiki
             std::vector<std::string> titles;
             titles.reserve(s_tabs.size());
             for (const WikiTab &tb : s_tabs)
-                titles.push_back(!tb.page.title.empty() ? tb.page.title : tb.pendingTitle);
+            {
+                const auto &saved = tb.nav.SavedDestination();
+                titles.push_back(WithFragment(saved.title, saved.fragment));
+            }
             app.wiki.SaveOpenTabs(titles, s_artTab);
         }
         if (!app.state.showWiki)

@@ -2,33 +2,79 @@
 #include "Shared.h"
 #include "app/wiki/WikiService.h"
 #include "ui/Gw2Ui.h"
+#include "ui/gw2ui/Scale.h"
+#include "ui/wiki/WikiStyleAdapter.h"
 #include "ui/wiki/WikiHtmlSanitizer.h"
 #include "ui/wiki/WikiQuoteFont.h"
-#include "util/ImageCache.h"
+#include "ui/wiki/WikiImages.h"
 
+#include <litehtml/el_td.h>
+#include <litehtml/render_block_context.h>
 #include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
-#include <sstream>
+#include <utility>
 
 namespace
 {
+    // litehtml only aligns cells laid out as lines. It skips block content and
+    // shifts a wrapped link's hit boxes once per line. Keep the cell contents
+    // in one anonymous block so sizing, painting and hit testing stay together.
+    class CellLayout final : public litehtml::render_item_block_context
+    {
+    public:
+        using render_item_block_context::render_item_block_context;
+
+        std::shared_ptr<litehtml::render_item> init() override
+        {
+            // The cell already has a single block. Only its contents need
+            // litehtml's usual choice of inline or block formatting context.
+            return render_item::init();
+        }
+
+        void apply_vertical_align() override
+        {
+            // The table has resolved row spans and excluded cell padding here.
+            const auto& content = children().front();
+            const auto space = std::max(0.f, pos().height - content->height());
+            const auto offset = css().get_vertical_align() == litehtml::va_middle ? space / 2 : space;
+            content->y_shift(offset - content->top());
+        }
+    };
+
+    class TableCell final : public litehtml::el_td
+    {
+    public:
+        using el_td::el_td;
+
+        std::shared_ptr<litehtml::render_item> create_render_item(
+            const std::shared_ptr<litehtml::render_item>& parent) override
+        {
+            const auto align = css().get_vertical_align();
+            if (css().get_display() != litehtml::display_table_cell || children().empty() ||
+                (align != litehtml::va_middle && align != litehtml::va_bottom))
+                return el_td::create_render_item(parent);
+
+            auto cell = std::make_shared<CellLayout>(shared_from_this());
+            cell->parent(parent);
+            get_document()->add_tabular(cell);
+
+            // An inline-block establishes its own formatting context, so floated
+            // icons and ingredient counts contribute to the measured height.
+            auto box = std::make_shared<litehtml::html_tag>(shared_from_this(), "display: inline-block");
+            auto content = std::make_shared<litehtml::render_item_block>(box);
+            cell->add_child(content);
+            for (const auto& child : children())
+                if (auto item = child->create_render_item(content))
+                    content->add_child(item);
+            return cell;
+        }
+    };
+
     float Snap(float v) { return std::floor(v + 0.5f); }
     ImVec2 Snap(ImVec2 v) { return ImVec2(Snap(v.x), Snap(v.y)); }
-
-    uint64_t Fnv1a64(const std::string& s)
-    {
-        uint64_t h = 1469598103934665603ull;
-        for (unsigned char c : s) { h ^= c; h *= 1099511628211ull; }
-        return h;
-    }
-
-    bool IsAllowedImageUrl(const std::string& url)
-    {
-        return Wiki::IsAllowedImageHost(url);   // single auditable allowlist (see WikiService.h)
-    }
 
     std::string Upper(std::string s)
     {
@@ -149,15 +195,6 @@ namespace
 
 namespace Wiki
 {
-    void Container::SetContentScale(float scale)
-    {
-        const float next = std::clamp(scale, 0.75f, 2.0f);
-        if (std::fabs(next - m_contentScale) <= 0.001f)
-            return;
-        m_contentScale = next;
-        m_fonts.clear();
-    }
-
     float Container::SeparatorAdvance(const FontRef* font)
     {
         return std::ceil(std::max(4.f, font ? font->size * 0.32f : 5.f));
@@ -223,7 +260,7 @@ namespace Wiki
                 drawSegment(segmentStart, i);
                 const float advance = SeparatorAdvance(font);
                 const float r = std::max(1.25f, font->size * 0.085f);
-                const ImVec2 c(Snap(x + advance * 0.5f), Snap(pos.y + font->metrics.ascent * 0.54f));
+                const ImVec2 c(Snap(x + advance * 0.5f), Snap(pos.y + font->ascentPx * 0.54f));
                 dl->AddCircleFilled(c, r, col, 12);
                 x += advance;
                 i += sepBytes;
@@ -234,14 +271,28 @@ namespace Wiki
         drawSegment(segmentStart, len);
     }
 
-    Container::Container() = default;
+    Container::Container(ImVec2 viewport, float zoom) : m_contentScale(zoom)
+    {
+        SetViewport(viewport);
+    }
+
+    void Container::SetViewport(ImVec2 size)
+    {
+        // Give the CSS cascade and the layout engine identical whole CSS pixel bounds.
+        m_viewport = {std::max(1.f, std::floor(Logical(size.x))), std::max(1.f, std::floor(Logical(size.y)))};
+    }
 
     void Container::ResetFrame()
     {
         m_clickedUrl.clear();
         m_clickedImageUrl.clear();
-        m_tooltip.clear();
         m_clipDepth = 0;
+    }
+
+    void Container::FinishFrame()
+    {
+        while (m_clipDepth)
+            del_clip();
     }
 
     std::string Container::TakeClickedUrl()
@@ -265,7 +316,12 @@ namespace Wiki
 
     ImVec2 Container::ScreenPos(const litehtml::position& pos) const
     {
-        return Snap(ImVec2(m_origin.x + (float)pos.x, m_origin.y + (float)pos.y));
+        return Snap(ImVec2(m_origin.x + Pixels(pos.x), m_origin.y + Pixels(pos.y)));
+    }
+
+    ImVec2 Container::ScreenEnd(const litehtml::position& pos) const
+    {
+        return Snap(ImVec2(m_origin.x + Pixels(pos.x + pos.width), m_origin.y + Pixels(pos.y + pos.height)));
     }
 
     ImU32 Container::Color(litehtml::web_color c)
@@ -283,15 +339,13 @@ namespace Wiki
     {
         LayerGeometry g;
         g.borderMin = ScreenPos(layer.border_box);
-        g.borderMax = Snap(ImVec2(g.borderMin.x + (float)layer.border_box.width,
-                                  g.borderMin.y + (float)layer.border_box.height));
+        g.borderMax = ScreenEnd(layer.border_box);
         g.clipMin = ScreenPos(layer.clip_box);
-        g.clipMax = Snap(ImVec2(g.clipMin.x + (float)layer.clip_box.width,
-                                g.clipMin.y + (float)layer.clip_box.height));
-        g.tl = (float)layer.border_radius.top_left_x;
-        g.tr = (float)layer.border_radius.top_right_x;
-        g.br = (float)layer.border_radius.bottom_right_x;
-        g.bl = (float)layer.border_radius.bottom_left_x;
+        g.clipMax = ScreenEnd(layer.clip_box);
+        g.tl = Pixels(layer.border_radius.top_left_x);
+        g.tr = Pixels(layer.border_radius.top_right_x);
+        g.br = Pixels(layer.border_radius.bottom_right_x);
+        g.bl = Pixels(layer.border_radius.bottom_left_x);
         return g;
     }
 
@@ -307,26 +361,6 @@ namespace Wiki
         return ResolveWikiUrl(src, base);
     }
 
-    std::string Container::ImageTextureId(const std::string& url) const
-    {
-        std::ostringstream oss;
-        oss << "TC_WIKI_IMG_" << std::hex << Fnv1a64(url);
-        return oss.str();
-    }
-
-    std::string Container::OriginalImageUrl(const std::string& url)
-    {
-        const std::string marker = "/images/thumb/";
-        const size_t p = url.find(marker);
-        if (p == std::string::npos) return url;
-
-        const std::string prefix = url.substr(0, p) + "/images/";
-        const std::string rest = url.substr(p + marker.size());
-        const size_t finalSegment = rest.rfind('/');
-        if (finalSegment == std::string::npos || finalSegment == 0) return url;
-        return prefix + rest.substr(0, finalSegment);
-    }
-
     std::string Container::FindImageUrl(const litehtml::element::ptr& el) const
     {
         if (!el) return {};
@@ -336,7 +370,7 @@ namespace Wiki
             if (const char* src = el->get_attr("src"))
             {
                 const std::string resolved = ResolveResourceUrl(src, m_baseUrl);
-                if (IsAllowedImageUrl(resolved)) return OriginalImageUrl(resolved);
+                if (IsAllowedImageHost(resolved)) return Images::Original(resolved);
             }
         }
         for (const auto& child : el->children())
@@ -354,11 +388,11 @@ namespace Wiki
         const bool  italic = descr.style == litehtml::font_style_italic;
         const int   weight = descr.weight <= 0 ? 400 : descr.weight;
         const int   decoration = descr.decoration_line;
-        ImFont* face = italic && Gw2Ui::Gw2Italic() ? Gw2Ui::Gw2Italic() : Gw2Ui::UiFontResolved();
-        if (!face) face = ImGui::GetFont();
+        const float cssSize = std::max(15.f, descr.size > 0 ? descr.size : get_default_font_size());
+        const auto resolved = Gw2Ui::ResolveFontPixels(Pixels(cssSize), italic);
+        ImFont* face = resolved.face;
         const float baseSize = face && face->FontSize > 0.f ? face->FontSize : ImGui::GetFontSize();
-        const float requestedSize = (float)(descr.size > 0 ? descr.size : get_default_font_size()) * m_contentScale;
-        const float reqSize = std::max(std::max(8.f * m_contentScale, m_minFontSize * m_contentScale), requestedSize);
+        const float reqSize = resolved.size;
 
         // Dedup: litehtml asks for the same font description repeatedly across a relayout. Reuse the
         // cached handle instead of growing m_fonts unbounded (delete_font is a no-op for ImGui fonts).
@@ -380,12 +414,13 @@ namespace Wiki
         const float ascent = font->font ? std::max(1.f, font->font->Ascent * scale) : font->size * 0.8f;
         const float descent = font->font ? std::max(1.f, -font->font->Descent * scale) : font->size * 0.2f;
 
-        font->metrics.font_size = (litehtml::pixel_t)std::ceil(font->size);
-        font->metrics.height = (litehtml::pixel_t)std::ceil(std::max(font->size * 1.18f, ascent + descent + 2.f));
-        font->metrics.ascent = (litehtml::pixel_t)std::ceil(ascent);
-        font->metrics.descent = (litehtml::pixel_t)std::ceil(descent);
-        font->metrics.x_height = (litehtml::pixel_t)std::ceil(ascent * 0.55f);
-        font->metrics.ch_width = (litehtml::pixel_t)std::ceil(text_width("0", (litehtml::uint_ptr)font.get()));
+        font->ascentPx = ascent;
+        font->metrics.font_size = Logical(font->size);
+        font->metrics.height = std::max(Logical(font->size) * 1.18f, Logical(ascent + descent) + 2.f);
+        font->metrics.ascent = Logical(ascent);
+        font->metrics.descent = Logical(descent);
+        font->metrics.x_height = Logical(ascent * 0.55f);
+        font->metrics.ch_width = text_width("0", (litehtml::uint_ptr)font.get());
         font->metrics.draw_spaces = true;
 
         if (fm) *fm = font->metrics;
@@ -404,7 +439,7 @@ namespace Wiki
     {
         FontRef* font = FontFromHandle(hFont);
         if (!font || !font->font || !text) return 0;
-        const bool decorativeQuote = font->size >= kDecorativeQuotePx && IsLoneQuoteRun(text);
+        const bool decorativeQuote = Logical(font->size) >= kDecorativeQuotePx && IsLoneQuoteRun(text);
         FontRef quoteFont;
         const FontRef* measureFont = font;
         if (decorativeQuote)
@@ -417,7 +452,7 @@ namespace Wiki
             }
         }
         const std::string norm = decorativeQuote && measureFont != font ? std::string(text) : NormalizePunct(text);
-        return (litehtml::pixel_t)std::ceil(TextWidthWithSeparators(norm.c_str(), measureFont));
+        return Logical(TextWidthWithSeparators(norm.c_str(), measureFont));
     }
 
     void Container::draw_text(litehtml::uint_ptr, const char* text, litehtml::uint_ptr hFont,
@@ -425,7 +460,7 @@ namespace Wiki
     {
         FontRef* font = FontFromHandle(hFont);
         if (!font || !font->font || !text || !text[0] || color.alpha == 0) return;
-        const bool decorativeQuote = font->size >= kDecorativeQuotePx && IsLoneQuoteRun(text);
+        const bool decorativeQuote = Logical(font->size) >= kDecorativeQuotePx && IsLoneQuoteRun(text);
 
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const ImVec2 p = ScreenPos(pos);
@@ -448,8 +483,8 @@ namespace Wiki
         const int underlineMask = litehtml::text_decoration_line_underline;
         if (font->decorationLine & underlineMask)
         {
-            const float w = (float)text_width(text, hFont);
-            const float y = Snap(p.y + font->metrics.ascent + 1.f);
+            const float w = Pixels(text_width(text, hFont));
+            const float y = Snap(p.y + font->ascentPx + Pixels(1.f));
             dl->AddLine(ImVec2(p.x, y), ImVec2(p.x + w, y), col, 1.f);
         }
     }
@@ -467,7 +502,7 @@ namespace Wiki
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const ImU32 col = Color(marker.color);
         const ImVec2 a = ScreenPos(marker.pos);
-        const ImVec2 b = ImVec2(a.x + (float)marker.pos.width, a.y + (float)marker.pos.height);
+        const ImVec2 b = ScreenEnd(marker.pos);
         const ImVec2 c((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
         const float r = std::max(2.f, std::min((b.x - a.x), (b.y - a.y)) * 0.35f);
 
@@ -500,31 +535,57 @@ namespace Wiki
         }
     }
 
-    void Container::load_image(const char* src, const char* baseurl, bool)
+    void Container::load_image(const char* src, const char* baseurl, bool redrawOnly)
     {
-        const std::string url = ResolveResourceUrl(src, baseurl);
-        if (!IsAllowedImageUrl(url)) return;
-        const std::string id = ImageTextureId(url);
-        ImageCache::PrefetchUrl(id.c_str(), url.c_str());
+        const auto url = ResolveResourceUrl(src, baseurl);
+        if (!IsAllowedImageHost(url)) return;
+        Images::Prefetch(url);
+        if (!redrawOnly)
+            m_intrinsic.try_emplace(url);
+    }
+
+    bool Container::ImageSizesChanged()
+    {
+        // Batch asynchronous completions and avoid measuring the entire document on idle frames.
+        if (m_intrinsic.empty() || ImGui::GetTime() < m_nextImageCheck)
+            return false;
+        m_nextImageCheck = ImGui::GetTime() + .2;
+        bool changed = false;
+        for (auto &[url, size] : m_intrinsic)
+        {
+            if (size.width > 0) continue;
+            if (const auto *tex = Images::Get(url); tex && tex->Width && tex->Height)
+            {
+                size = litehtml::size(float(tex->Width), float(tex->Height));
+                changed = true;
+            }
+        }
+        return changed;
     }
 
     void Container::get_image_size(const char* src, const char* baseurl, litehtml::size& sz)
     {
-        const std::string url = ResolveResourceUrl(src, baseurl);
-        if (!IsAllowedImageUrl(url)) { sz.width = 1; sz.height = 1; return; }
+        const auto url = ResolveResourceUrl(src, baseurl);
+        if (!IsAllowedImageHost(url)) { sz.width = 1; sz.height = 1; return; }
 
-        const std::string id = ImageTextureId(url);
-        const Texture_t* tex = ImageCache::GetUrl(id.c_str(), url.c_str());
+        const auto known = m_intrinsic.find(url);
+        if (known != m_intrinsic.end() && known->second.width > 0)
+        {
+            sz = known->second;
+            return;
+        }
+        const auto* tex = Images::Get(url);
         if (tex && tex->Width > 0 && tex->Height > 0)
         {
-            sz.width = (litehtml::pixel_t)std::ceil((float)tex->Width * m_contentScale);
-            sz.height = (litehtml::pixel_t)std::ceil((float)tex->Height * m_contentScale);
+            sz.width = (float)tex->Width;
+            sz.height = (float)tex->Height;
+            if (known != m_intrinsic.end()) known->second = sz;
         }
         else
         {
             // Initial layout must be deterministic while the async image cache is still filling.
-            sz.width = (litehtml::pixel_t)std::ceil(96.f * m_contentScale);
-            sz.height = (litehtml::pixel_t)std::ceil(72.f * m_contentScale);
+            sz.width = 96.f;
+            sz.height = 72.f;
         }
     }
 
@@ -532,20 +593,19 @@ namespace Wiki
                                const std::string& url, const std::string& base_url)
     {
         const std::string resolved = ResolveResourceUrl(url, base_url);
-        if (!IsAllowedImageUrl(resolved)) return;
-
-        const std::string id = ImageTextureId(resolved);
-        const Texture_t* tex = ImageCache::GetUrl(id.c_str(), resolved.c_str());
+        const auto* tex = Images::Get(resolved);
         if (!tex || !tex->Resource) return;
 
+        // Cap the blend used in the contrast calculation, including refreshed assets.
+        const ImU32 tint = IsHeaderOverlay(resolved) ? IM_COL32(255, 255, 255, HeaderOverlayAlpha) : IM_COL32_WHITE;
         LayerGeometry g = Geometry(layer);
         ImDrawList* dl = ImGui::GetWindowDrawList();
         dl->PushClipRect(g.clipMin, g.clipMax, true);
         const float radius = std::min(std::min(g.tl, g.tr), std::min(g.br, g.bl));
         if (radius > 0.f)
-            dl->AddImageRounded((ImTextureID)tex->Resource, g.borderMin, g.borderMax, ImVec2(0.f, 0.f), ImVec2(1.f, 1.f), IM_COL32_WHITE, radius);
+            dl->AddImageRounded((ImTextureID)tex->Resource, g.borderMin, g.borderMax, ImVec2(0.f, 0.f), ImVec2(1.f, 1.f), tint, radius);
         else
-            dl->AddImage((ImTextureID)tex->Resource, g.borderMin, g.borderMax);
+            dl->AddImage((ImTextureID)tex->Resource, g.borderMin, g.borderMax, {0, 0}, {1, 1}, tint);
         dl->PopClipRect();
     }
 
@@ -583,17 +643,17 @@ namespace Wiki
     {
         if (border.width <= 0 || border.style == litehtml::border_style_none || border.style == litehtml::border_style_hidden)
             return;
-        dl->AddLine(a, b, Color(border.color), (float)border.width);
+        dl->AddLine(a, b, Color(border.color), Pixels(border.width));
     }
 
     void Container::DrawUniformBorder(ImDrawList* dl, const litehtml::borders& borders, ImVec2 a, ImVec2 b)
     {
-        const float w = (float)borders.top.width;
+        const float w = Pixels(borders.top.width);
         if (w <= 0.f) return;
         const float half = w * 0.5f;
         const ImVec2 aa(a.x + half, a.y + half);
         const ImVec2 bb(b.x - half, b.y - half);
-        const float radius = std::max(0.f, (float)borders.radius.top_left_x - half);
+        const float radius = std::max(0.f, Pixels(borders.radius.top_left_x) - half);
         dl->AddRect(aa, bb, Color(borders.top.color), radius, 0, w);
     }
 
@@ -603,7 +663,7 @@ namespace Wiki
         if (!borders.is_visible()) return;
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const ImVec2 a = ScreenPos(draw_pos);
-        const ImVec2 b = Snap(ImVec2(a.x + (float)draw_pos.width, a.y + (float)draw_pos.height));
+        const ImVec2 b = ScreenEnd(draw_pos);
 
         const bool uniform =
             borders.top.width == borders.right.width &&
@@ -629,28 +689,35 @@ namespace Wiki
 
     void Container::on_anchor_click(const char* url, const litehtml::element::ptr& el)
     {
-        std::string imageUrl = FindImageUrl(el);
-        if (!imageUrl.empty())
+        // Preserve the image viewer for image-only links. An icon alongside
+        // a label must not intercept clicks on the linked article title.
+        std::string text;
+        if (el) el->get_text(text);
+        if (text.find_first_not_of(" \t\r\n") == std::string::npos)
         {
-            m_clickedImageUrl = std::move(imageUrl);
-            return;
+            m_clickedImageUrl = FindImageUrl(el);
+            if (!m_clickedImageUrl.empty()) return;
         }
         m_clickedUrl = ResolveResourceUrl(url ? std::string(url) : std::string(), m_baseUrl);
     }
 
     void Container::on_mouse_event(const litehtml::element::ptr& el, litehtml::mouse_event event)
     {
+        m_tooltip.clear();
         if (event == litehtml::mouse_event_leave || !el)
-        {
-            m_tooltip.clear();
             return;
+        const char *alt = el->get_attr("alt", "");
+        for (auto node = el; node; node = node->parent())
+        {
+            const char *title = node->get_attr("title", "");
+            if (*title) { m_tooltip = title; return; }
+            if (const char *link = node->get_attr("href"))
+            {
+                m_tooltip = *alt ? alt : link;
+                return;
+            }
         }
-        const char* title = el->get_attr("title");
-        const char* href = el->get_attr("href");
-        const char* alt = el->get_attr("alt");
-        if (title && title[0]) m_tooltip = title;
-        else if (href && href[0]) m_tooltip = href;
-        else if (alt && alt[0]) m_tooltip = alt;
+        m_tooltip = alt;
     }
 
     void Container::set_cursor(const char* cursor)
@@ -678,7 +745,7 @@ namespace Wiki
     void Container::set_clip(const litehtml::position& pos, const litehtml::border_radiuses&)
     {
         const ImVec2 a = ScreenPos(pos);
-        const ImVec2 b = Snap(ImVec2(a.x + (float)pos.width, a.y + (float)pos.height));
+        const ImVec2 b = ScreenEnd(pos);
         ImGui::GetWindowDrawList()->PushClipRect(a, b, true);
         ++m_clipDepth;
     }
@@ -694,23 +761,22 @@ namespace Wiki
 
     void Container::get_viewport(litehtml::position& viewport) const
     {
-        viewport.x = 0;
-        viewport.y = 0;
-        viewport.width = (litehtml::pixel_t)std::max(1.f, m_viewport.x);
-        viewport.height = (litehtml::pixel_t)std::max(1.f, m_viewport.y);
+        viewport = litehtml::position(0, 0, m_viewport.x, m_viewport.y);
     }
 
-    litehtml::element::ptr Container::create_element(const char*, const litehtml::string_map&,
-                                                     const std::shared_ptr<litehtml::document>&)
+    litehtml::element::ptr Container::create_element(const char* tag, const litehtml::string_map&,
+                                                     const std::shared_ptr<litehtml::document>& doc)
     {
+        if (std::strcmp(tag, "td") == 0 || std::strcmp(tag, "th") == 0)
+            return std::make_shared<TableCell>(doc);
         return nullptr;
     }
 
     void Container::get_media_features(litehtml::media_features& media) const
     {
         media.type = litehtml::media_type_screen;
-        media.width = (litehtml::pixel_t)std::max(1.f, m_viewport.x);
-        media.height = (litehtml::pixel_t)std::max(1.f, m_viewport.y);
+        media.width = m_viewport.x;
+        media.height = m_viewport.y;
         media.device_width = media.width;
         media.device_height = media.height;
         media.color = 8;
@@ -730,14 +796,196 @@ namespace Wiki
         return litehtml::string();
     }
 
-    std::shared_ptr<litehtml::document> CreateDocument(const std::string& bodyHtml,
-                                                       const std::string& userCss,
-                                                       Container& container)
+    void ArticleLayout::Measure(litehtml::document &doc, const Container &container)
     {
-        const std::string html =
-            "<!doctype html><html><head><meta charset=\"utf-8\"></head><body><div class=\"tc-wiki-root\">"
-            + bodyHtml + "</div></body></html>";
-        container.SetBaseUrl("https://wiki.guildwars2.com/wiki/");
-        return litehtml::document::createFromString(html.c_str(), &container, litehtml::master_css, userCss);
+        height = std::ceil(container.Pixels(doc.height()));
+        width = std::ceil(container.Pixels(doc.width()));
+        anchors.clear();
+        sections.clear();
+        auto visit = [&](auto &&self, const litehtml::element::ptr &el, bool heading) -> void
+        {
+            if (!el || el->is_text() || el->css().get_display() == litehtml::display_none)
+                return;
+            const char *tag = el->get_tagName();
+            heading |= tag && tag[0] == 'h' && tag[1] >= '1' && tag[1] <= '6' && !tag[2];
+            if (const char *id = el->get_attr("id", el->get_attr("name")); id && *id)
+            {
+                anchors.push_back({id, container.Pixels(el->get_placement().y)});
+                if (heading)
+                    sections.push_back(anchors.back());
+            }
+            for (const auto &child : el->children())
+                self(self, child, heading);
+        };
+        visit(visit, doc.root(), false);
+        std::sort(sections.begin(), sections.end(), [](const Anchor &a, const Anchor &b) { return a.y < b.y; });
+    }
+
+    float ArticleLayout::AnchorY(const std::string &name) const
+    {
+        for (const auto &anchor : anchors)
+            if (anchor.name == name)
+                return anchor.y;
+        return -1.f;
+    }
+
+    ReadingPosition ArticleLayout::Capture(float scroll) const
+    {
+        ReadingPosition pos;
+        pos.documentFraction = scroll / std::max(1.f, height);
+        for (size_t i = 0; i < sections.size(); ++i)
+        {
+            const auto &item = sections[i];
+            const float end = i + 1 < sections.size() ? sections[i + 1].y : height;
+            if (item.y <= scroll && end > scroll)
+                return {item.name, (scroll - item.y) / (end - item.y), pos.documentFraction};
+        }
+        return pos;
+    }
+
+    float ArticleLayout::Restore(const ReadingPosition &pos) const
+    {
+        for (size_t i = 0; i < sections.size(); ++i)
+            if (sections[i].name == pos.anchor)
+            {
+                const float end = i + 1 < sections.size() ? sections[i + 1].y : height;
+                return sections[i].y + (end - sections[i].y) * pos.fraction;
+            }
+        return height * pos.documentFraction;
+    }
+
+    ArticleRenderer::ArticleRenderer(std::string bodyHtml, std::string css) : m_css(std::move(css))
+    {
+        if (!bodyHtml.empty())
+            m_html = "<!doctype html><html><head><meta charset=\"utf-8\"></head><body><div class=\"tc-wiki-root\">"
+                     + bodyHtml + "</div></body></html>";
+    }
+
+    ArticleRenderer::Surface::Surface(ImVec2 viewport, float zoom, const std::string &html, const std::string &css)
+        : bridge(viewport, zoom),
+          doc(litehtml::document::createFromString(html.c_str(), &bridge, litehtml::master_css, css))
+    {
+        if (doc)
+            AdaptDocument(*doc);
+    }
+
+    ArticleRenderer::Update ArticleRenderer::UpdateLayout(ImVec2 viewport, float zoom, bool resizing, float &scrollY)
+    {
+        if (!HasContent() || !std::isfinite(viewport.x) || !std::isfinite(viewport.y) ||
+            viewport.x < 1.f || viewport.y < 1.f)
+            return Update::Unavailable;
+
+        zoom = Gw2Ui::Scale::Snap(zoom);
+        const int revision = Gw2Ui::FontRevision();
+        const bool resized = viewport.x != m_viewport.x || viewport.y != m_viewport.y;
+        bool rebuild = zoom != m_zoom || revision != m_fontRevision;
+        bool imagesChanged = false;
+        if (!resized && !rebuild && (!m_pendingMedia || resizing))
+        {
+            if (!m_surface) return Update::Failed;
+            if (resizing || !m_surface->bridge.ImageSizesChanged()) return Update::Unchanged;
+            imagesChanged = true;
+        }
+
+        // A failed layout retries only for a changed viewport, zoom, font or freshly loaded page.
+        m_viewport = viewport;
+        m_zoom = zoom;
+        m_fontRevision = revision;
+        try
+        {
+            if (m_surface)
+                m_reading = m_layout.Capture(scrollY);
+            if (!rebuild && m_surface)
+            {
+                m_surface->bridge.SetViewport(viewport);
+                // Rewrap live while dragging. Check the final CSS conditions even when
+                // release itself did not change the dimensions.
+                m_pendingMedia = resizing;
+                if (!resizing)
+                {
+                    // litehtml's media_changed() rebuilds the render tree without running
+                    // fix_tables_layout(). Only a fresh document restores anonymous table boxes.
+                    rebuild = m_surface->doc->media_changed();
+                    if (!rebuild && !resized && !imagesChanged)
+                        return Update::Unchanged;
+                }
+            }
+            if (rebuild || !m_surface)
+            {
+                m_pendingMedia = false;
+                m_surface = std::make_unique<Surface>(viewport, zoom, m_html, m_css);
+                if (!m_surface->doc || !m_surface->doc->root_render())
+                {
+                    m_surface.reset();
+                    return Update::Failed;
+                }
+                rebuild = true;
+            }
+
+            auto &surface = *m_surface;
+            surface.doc->render(surface.bridge.LogicalViewport().x);
+            m_layout.Measure(*surface.doc, surface.bridge);
+            scrollY = m_layout.Restore(m_reading);
+            return rebuild ? Update::Rebuilt : Update::Reflowed;
+        }
+        catch (...)
+        {
+            m_surface.reset();
+            m_pendingMedia = false;
+            return Update::Failed;
+        }
+    }
+
+    bool ArticleRenderer::Draw(ImVec2 origin, ImVec2 scroll, bool hovered)
+    {
+        if (!m_surface)
+            return false;
+        auto &surface = *m_surface;
+        auto &bridge = surface.bridge;
+        auto &doc = *surface.doc;
+        bridge.SetOrigin(origin);
+        bridge.ResetFrame();
+        try
+        {
+            litehtml::position::vector redraw;
+            bool changed = false;
+            if (hovered)
+            {
+                const auto mouse = bridge.DocumentPoint(ImGui::GetMousePos());
+                const float cx = mouse.x - bridge.Logical(scroll.x), cy = mouse.y - bridge.Logical(scroll.y);
+                changed = doc.on_mouse_over(mouse.x, mouse.y, cx, cy, redraw);
+                if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+                {
+                    surface.pressed = true;
+                    changed |= doc.on_lbutton_down(mouse.x, mouse.y, cx, cy, redraw);
+                }
+                if (surface.pressed && ImGui::IsMouseReleased(ImGuiMouseButton_Left))
+                {
+                    surface.pressed = false;
+                    changed |= doc.on_lbutton_up(mouse.x, mouse.y, cx, cy, redraw);
+                }
+            }
+            else if (surface.hovered)
+            {
+                surface.pressed = false;
+                changed = doc.on_button_cancel(redraw);
+            }
+            surface.hovered = hovered;
+            if (changed)
+                AdaptDocument(doc);
+
+            const litehtml::position clip(bridge.Logical(scroll.x), bridge.Logical(scroll.y),
+                                          bridge.Logical(m_viewport.x) + 2.f, bridge.Logical(m_viewport.y) + 2.f);
+            doc.draw(0, 0, 0, &clip);
+        }
+        catch (...)
+        {
+            bridge.FinishFrame();
+            m_surface.reset();
+            m_pendingMedia = false;
+            return false;
+        }
+        bridge.FinishFrame();
+        return true;
     }
 }

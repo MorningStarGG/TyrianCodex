@@ -14,6 +14,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <nlohmann/json.hpp>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -136,6 +137,51 @@ namespace
         return api;
     }
 
+    void Frame()
+    {
+        ImGui_ImplDX11_NewFrame();
+        ImGui::NewFrame();
+        render();
+        ImGui::Render();
+        ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+        post();
+    }
+
+    float expectedHeight = 777.f;
+    void ResizeDashboard()
+    {
+        // Exercise the real handle, scroll child and grip at 60%, without moving the system cursor.
+        auto &io = ImGui::GetIO();
+        auto *handle = ImGui::FindWindowByName("##tcDashHandle");
+        CHECK(handle && handle->Active);
+        io.MousePos = handle->Rect().GetCenter();
+        Frame();
+        io.MouseDown[0] = true;
+        Frame();
+        io.MouseDown[0] = false;
+        for (int i = 0; i < 12; ++i)
+            Frame();
+        auto *panel = ImGui::FindWindowByName("##tcDashPanel");
+        CHECK(panel && panel->Active && panel->Size.y == 466.f);
+        const auto corner = panel->Rect().Max;
+        // Hover in the window padding. The grip must reach the actual corner.
+        io.MousePos = {corner.x - 1.f, corner.y - 1.f};
+        Frame();
+        CHECK(ImGui::GetMouseCursor() == ImGuiMouseCursor_ResizeNWSE);
+        io.MousePos = {corner.x - 10.f, corner.y - 10.f};
+        Frame();
+        CHECK(ImGui::GetCurrentContext()->HoveredWindow == panel);
+        io.MouseDown[0] = true;
+        Frame();
+        io.MousePos.y -= 30.f;
+        Frame();
+        io.MouseDown[0] = false;
+        Frame();
+        CHECK(panel->Size.y == 406.f && panel->Size.x == 360.f);
+        expectedHeight = panel->Size.y / .6f;
+        io.MousePos = {-FLT_MAX, -FLT_MAX};
+    }
+
     void Run(const char *path, int index)
     {
         auto module = LoadLibraryA(path);
@@ -167,14 +213,19 @@ namespace
         else
         {
             std::lock_guard<std::mutex> lock(ui);
-            ImGui_ImplDX11_NewFrame();
-            ImGui::NewFrame();
-            render();
-            ImGui::Render();
-            ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
-            post();
+            Frame();
             auto *bar = ImGui::FindWindowByName("##tcInfoPanel1");
             CHECK(bar && bar->Active && bar->Size.x == 400.f && bar->Size.y < 64.f);
+            CHECK(bar->Flags & ImGuiWindowFlags_NoMouseInputs);
+            CHECK(bar->DC.ChildWindows.Size == 1);
+            CHECK(!(bar->DC.ChildWindows[0]->Flags & ImGuiWindowFlags_NoMouseInputs));
+            const auto *passive = ImGui::FindWindowByName("##tcInfoPanel2");
+            CHECK(passive && passive->Active && (passive->Flags & ImGuiWindowFlags_NoMouseInputs));
+            CHECK(passive->DC.ChildWindows.empty());
+            const auto *legacy = ImGui::FindWindowByName("##tcInfoPanel3");
+            CHECK(legacy && legacy->Active && !(legacy->Flags & ImGuiWindowFlags_NoMouseInputs));
+            if (index == 0)
+                ResizeDashboard();
             // Avoid depending on the tester's physical modifier keys.
             if (GetKeyState(VK_CONTROL) >= 0 && GetKeyState(VK_SHIFT) >= 0 && GetKeyState(VK_MENU) >= 0)
                 CHECK(input(nullptr, WM_KEYDOWN, VK_F10, 0) == 0);
@@ -215,6 +266,20 @@ namespace
         unload.join();
         CHECK(!render && !post && !menu && !shortcut && !wnd && !tray && fonts.empty());
         CHECK(FreeLibrary(module));
+        std::ifstream saved(fs::path(root) / "settings.json");
+        const auto settings = nlohmann::json::parse(saved);
+        CHECK(settings.at("uiScale").get<float>() == .6f);
+        CHECK(settings.at("settingsWindowW") == 620 && settings.at("wikiWindowW") == 680);
+        CHECK(settings.at("wikiRailW") == 180);
+        CHECK(settings.at("wikiInheritScale").get<bool>());
+        CHECK(settings.at("wikiContentScale").get<float>() == 1.1f);
+        const auto &info = settings.at("infoProfilesByChar").at("default").at("profiles").at(0).at("data");
+        CHECK(info.at("infoOverride") == 3);
+        const auto &bars = info.at("infoBars");
+        CHECK(bars.size() == 5 && bars[1].at("interaction") == 1 && bars[2].at("interaction") == 2);
+        CHECK(bars[3].at("interaction") == 0 && bars[4].at("interaction") == 0);
+        const auto &panel = settings.at("dashProfilesByChar").at("default").at("profiles").at(0).at("data");
+        CHECK(panel.at("dashHeight").get<float>() == expectedHeight && !panel.at("dashAutoHeight").get<bool>());
     }
 }
 
@@ -229,12 +294,17 @@ int main(int argc, char **argv)
     std::ofstream(temp / "bootstrap_url.txt") << root;
     std::ofstream(temp / "data/.coreversion") << TC_DATA_VERSION;
     std::ofstream(temp / "settings.json") << R"({
-        "onboardedV1":true,"dashEnabled":false,
+        "onboardedV1":true,"dashEnabled":true,"uiScale":0.6,"wikiInheritScale":true,"wikiContentScale":1.1,
+        "settingsWindowW":620,"wikiWindowW":680,"wikiRailW":180,
+        "dashProfilesByChar":{"default":{"profiles":[{"name":"Test","data":{"dashHeight":777,"dashAutoHeight":false}}]}},
         "settingsProfilesByChar":{"default":{"profiles":[{"name":"Test","data":{"keyTogglePanel":"F10"}}]}},
         "hudProfilesByChar":{"default":{"profiles":[{"name":"Test","data":{"hudEnabled":false}}]}},
-        "infoProfilesByChar":{"default":{"profiles":[{"name":"Test","data":{"infoEnabled":true,"infoBars":[
+        "infoProfilesByChar":{"default":{"profiles":[{"name":"Test","data":{"infoEnabled":true,"infoOverride":3,"infoBars":[
             {"enabled":false},
-            {"enabled":true,"widthPct":50,"opacity":0,"texts":{"items":[{"key":"fps","zone":0}]}}
+            {"enabled":true,"widthPct":50,"interaction":1,"opacity":0,"texts":{"items":[{"key":"fps","zone":0}]}},
+            {"enabled":true,"offsetY":60,"interaction":2,"texts":{"items":[{"key":"fps","zone":0}]}},
+            {"enabled":true,"offsetY":120,"texts":{"items":[{"key":"fps","zone":0}]}},
+            {"enabled":false,"interaction":99}
         ]}}]}}
     })";
     for (const char *file : {"156071.png", "156072.png"})

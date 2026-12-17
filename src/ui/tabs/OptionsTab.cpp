@@ -164,7 +164,7 @@ namespace
 
     bool DrawSettingAndApply(App &app, const Setting &s)
     {
-        if (!DrawSetting(s, g_settingsLabelCol))
+        if (!DrawSetting(app, s, g_settingsLabelCol))
             return false;
         app.settingsDirty = true;
         if (s.kind == SKind::Keybind)

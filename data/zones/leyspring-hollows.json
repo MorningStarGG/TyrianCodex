@@ -1,6 +1,6 @@
 {
   "schemaVersion": 5,
-  "generatedAt": "2026-10-11T17:54:21+00:00",
+  "generatedAt": "2026-12-17T02:11:44+00:00",
   "zone": {
     "mapId": 1633,
     "name": "Leyspring Hollows",
@@ -190,7 +190,7 @@
         0
       ],
       "trailIndex": 236,
-      "wikiText": "The Elder's Fruition is a point of interest in Sealed Vestibule.",
+      "wikiText": "The Elder's Fruition is a point of interest in Sealed Vestibule. Its central landmark is a statue depicting Calogero, the first doyen of the seers.",
       "waypointChatLink": "[&BBYQAAA=]"
     },
     {
@@ -888,7 +888,7 @@
         0
       ],
       "trailIndex": 3164,
-      "wikiText": "Dreaming Chambers is a point of interest in Ordnance Depot.",
+      "wikiText": "Dreaming Chambers is a point of interest in Ordnance Depot. It once served as the bedrooms of seers prior to their departure centuries ago.",
       "waypointChatLink": "[&BB8QAAA=]"
     },
     {
@@ -1049,7 +1049,7 @@
         0
       ],
       "trailIndex": 3435,
-      "wikiText": "Primus Minor is a point of interest in Ordnance Depot.",
+      "wikiText": "Primus Minor is a point of interest in Ordnance Depot. It acts as the Inquest's base in Leyspring Hollows, and its name is likely inspired by Rata Primus.",
       "waypointChatLink": "[&BB8QAAA=]"
     },
     {
@@ -1076,7 +1076,7 @@
         0
       ],
       "trailIndex": 3477,
-      "wikiText": "Seat of the Director is a point of interest in Ordnance Depot.",
+      "wikiText": "Seat of the Director is a point of interest in Ordnance Depot. It acts as the personal quarters of Director Kuda as she oversees Inquest operations in Leyspring Hollows.",
       "waypointChatLink": "[&BB8QAAA=]"
     },
     {
@@ -1427,7 +1427,7 @@
         0
       ],
       "trailIndex": 5805,
-      "wikiText": "Exposed Ley Root is a point of interest in Rooted Sanctuary.",
+      "wikiText": "The Exposed Ley Root is a point of interest in the Rooted Sanctuary. It is a truly massive ley line from which magic spreads throughout the continent of Castora.",
       "waypointChatLink": "[&BB8QAAA=]"
     },
     {

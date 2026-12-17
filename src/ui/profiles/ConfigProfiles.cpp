@@ -2,6 +2,7 @@
 #include "app/App.h"
 #include "ui/SettingsWindow.h"     // ApplyFontChoice (the one live side-effect of a General profile apply)
 #include "ui/tabs/SettingsModel.h" // Settings(), Setting, SKind, SEC_*
+#include <algorithm>
 #include <cstdio>
 #include <set>
 #include <string>
@@ -72,8 +73,11 @@ namespace
             {
                 if (ConfigProfiles::OwnerOfSetting(s) != owner)
                     continue;
-                auto it = j.find(s.key);
-                if (it == j.end())
+                // Older profile slices must not inherit newly added controls from the last character.
+                const json &defaults = g_fam[Idx(owner)].defaultSlice;
+                const json &source = j.contains(s.key) ? j : defaults;
+                auto it = source.find(s.key);
+                if (it == source.end())
                     continue;
                 try
                 {
@@ -93,7 +97,7 @@ namespace
                         break;
                     case SKind::Enum:
                         if (it->is_number_integer())
-                            *s.ve = it->get<int>();
+                            *s.ve = std::clamp(it->get<int>(), 0, s.ecount - 1);
                         break;
                     case SKind::Keybind:
                         if (it->is_string() && s.vk)

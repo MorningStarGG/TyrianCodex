@@ -909,14 +909,14 @@ void MapRenderer::UpdateAssist(const Config &cfg, GuideState &st, ProgressStore 
 // (GW2 still places its own marker on the same spot, since we observe the click without consuming it). Clicking
 // (near) our pin clears it. Screen->continent is the inverse of the matching Draw projection -- the open
 // map directly; the minimap via the published mapProj_ / MapScreenToContinent (un-rotating the compass).
-void MapRenderer::HandleClick(const Config &cfg, GuideState &st, Travel::Controller &travel)
+void MapRenderer::HandleClick(const Config &cfg, GuideState &st, Travel::Controller &travel, bool overlayOverride)
 {
     // Native map clicks often bypass ImGui. Observe the edge before any
     // synthetic batch is submitted so the user's map interaction wins.
     const bool down = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
     const bool clicked = down && !leftDown_;
     leftDown_ = down;
-    if (!clicked || !cfg.showGuide || ImGui::GetIO().WantCaptureMouse || !Runtime::FocusedGameWindow())
+    if (!clicked || overlayOverride || !cfg.showGuide || ImGui::GetIO().WantCaptureMouse || !Runtime::FocusedGameWindow())
         return;
     if (IsMapOpen() && st.mapAssist.Assisting())
         st.mapAssist.Manual("manual input");

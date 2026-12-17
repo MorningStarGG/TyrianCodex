@@ -12,6 +12,8 @@
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <stdexcept>
+#include <type_traits>
 #include <unordered_set>
 
 namespace fs = std::filesystem;
@@ -20,7 +22,8 @@ namespace Wiki
 {
     namespace
     {
-        constexpr const char *kWikiHost = "wiki.guildwars2.com";
+        constexpr const char *kArticlePrefixes[] = {"https://wiki.guildwars2.com/wiki/",
+            "http://wiki.guildwars2.com/wiki/", "wiki.guildwars2.com/wiki/", "/wiki/"};
         constexpr const char *kWikiBase = "https://wiki.guildwars2.com";
         constexpr const char *kCssUrl =
             "https://wiki.guildwars2.com/load.php?lang=en&modules=site.styles&only=styles&skin=monobook";
@@ -110,22 +113,8 @@ namespace Wiki
             return true;
         }
 
-        std::string TitleFromUrlOrTitle(std::string input)
+        std::string DecodePath(const std::string &input)
         {
-            input = Trim(input);
-            if (StartsWithI(input, "https://wiki.guildwars2.com/wiki/") ||
-                StartsWithI(input, "http://wiki.guildwars2.com/wiki/"))
-            {
-                size_t p = input.find("/wiki/");
-                input = (p == std::string::npos) ? input : input.substr(p + 6);
-            }
-            else if (StartsWithI(input, "wiki.guildwars2.com/wiki/"))
-            {
-                input = input.substr(std::string("wiki.guildwars2.com/wiki/").size());
-            }
-            const size_t hash = input.find('#');
-            if (hash != std::string::npos)
-                input.erase(hash);
             auto hex = [](char c) -> int
             {
                 if (c >= '0' && c <= '9')
@@ -151,13 +140,26 @@ namespace Wiki
                         continue;
                     }
                 }
-                decoded.push_back(input[i] == '+' ? ' ' : input[i]);
+                decoded.push_back(input[i]);
             }
-            input = std::move(decoded);
-            for (char &c : input)
-                if (c == '_')
-                    c = ' ';
-            return input;
+            return decoded;
+        }
+
+        std::string ResponseError(const Api::Http::RawResponse &response)
+        {
+            if (response.networkError)
+                return response.errorText.empty() ? "Wiki connection failed." : response.errorText;
+            if (response.status != 200)
+                return "Wiki request failed (HTTP " + std::to_string(response.status) + ").";
+            const auto body = nlohmann::json::parse(response.body, nullptr, false);
+            if (body.contains("error") && body["error"].is_object())
+            {
+                const auto &error = body["error"];
+                for (const char *key : {"info", "code"})
+                    if (error.contains(key) && error[key].is_string() && !error[key].get_ref<const std::string &>().empty())
+                        return error[key].get<std::string>();
+            }
+            return "Could not read the wiki response.";
         }
 
         std::string StripTags(const std::string &s)
@@ -260,6 +262,7 @@ namespace Wiki
                 if (!parse)
                     return false;
 
+                out = {};
                 out.title = fallbackTitle;
                 if (auto it = parse->find("title"); it != parse->end() && it->is_string())
                     out.title = it->get<std::string>();
@@ -285,6 +288,35 @@ namespace Wiki
                 return false;
             }
         }
+    }
+
+    bool IsArticleUrl(const std::string &input)
+    {
+        for (const char *prefix : kArticlePrefixes)
+            if (StartsWithI(input, prefix)) return true;
+        return false;
+    }
+
+    Destination ParseDestination(std::string input)
+    {
+        input = Trim(std::move(input));
+        Destination result;
+        if (const auto hash = input.find('#'); hash != std::string::npos)
+        {
+            result.fragment = DecodePath(input.substr(hash + 1));
+            input.erase(hash);
+        }
+        for (const char *prefix : kArticlePrefixes)
+        {
+            if (!StartsWithI(input, prefix)) continue;
+            input.erase(0, std::char_traits<char>::length(prefix));
+            if (const auto query = input.find('?'); query != std::string::npos) input.erase(query);
+            input = DecodePath(input);
+            break;
+        }
+        std::replace(input.begin(), input.end(), '_', ' ');
+        result.title = Trim(std::move(input));
+        return result;
     }
 
     bool IsAllowedImageHost(const std::string &absoluteUrl)
@@ -360,6 +392,9 @@ namespace Wiki
         if (m_worker.joinable())
             m_worker.join();
         m_ready = false;
+        for (auto &weak : m_pending)
+            if (auto request = weak.lock(); request && request->Loading()) request->Cancel();
+        m_pending.clear();
         m_jobs = {};
         m_completions = {};
         SaveLists();
@@ -426,57 +461,50 @@ namespace Wiki
         }
     }
 
-    void Service::OpenPage(const std::string &titleOrUrl, bool forceRefresh)
+    template<class T, class Worker>
+    std::shared_ptr<Request<T>> Service::Start(Worker worker)
     {
-        const std::string title = TitleFromUrlOrTitle(titleOrUrl);
-        if (title.empty() || !m_running)
-            return;
-        m_pageLoading = true;
-        m_currentRequestTitle = title;
-        Enqueue([this, title, forceRefresh]
-                {
-            PageResult r = LoadPageWorker(title, forceRefresh);
-            Post([this, title, r = std::move(r)]() mutable {
-                if (title != m_currentRequestTitle) return;
-                m_pageLoading = false;
-                if (r.ok)
-                {
-                    m_page = std::move(r.page);
-                    PushHistory(m_page.title);   // sets m_listsDirty, Pump() flushes once this frame
-                }
-                else
-                {
-                    m_page.error = r.page.error.empty() ? "Could not load wiki page." : r.page.error;
-                }
-            }); });
+        auto request = std::make_shared<Request<T>>();
+        request->id = m_nextId++;
+        if (!m_running)
+        {
+            request->Cancel();
+            return request;
+        }
+        m_pending.erase(std::remove_if(m_pending.begin(), m_pending.end(), [](const auto &weak) {
+            const auto pending = weak.lock();
+            return !pending || !pending->Loading();
+        }), m_pending.end());
+        m_pending.emplace_back(request);
+        std::weak_ptr<Request<T>> owner = request;
+        Enqueue([this, owner, worker = std::move(worker)] {
+            if (owner.expired()) return;
+            T value;
+            std::string error;
+            try { value = worker(); }
+            catch (const std::exception &e) { error = *e.what() ? e.what() : "Wiki request failed."; }
+            catch (...) { error = "Wiki request failed."; }
+            Post([this, owner, value = std::move(value), error = std::move(error)]() mutable {
+                const auto result = owner.lock();
+                if (!result || !result->Loading()) return;
+                result->error = std::move(error);
+                result->value = std::move(value);
+                result->status = result->error.empty() ? RequestStatus::Success : RequestStatus::Failure;
+                if constexpr (std::is_same_v<T, Page>)
+                    if (result->status == RequestStatus::Success) PushHistory(result->value.title);
+            });
+        });
+        return request;
     }
 
-    void Service::Refresh()
+    PageRequest Service::OpenPage(const std::string &title, bool forceRefresh)
     {
-        if (!m_page.title.empty())
-            OpenPage(m_page.title, true);
+        return Start<Page>([this, title, forceRefresh] { return LoadPageWorker(title, forceRefresh); });
     }
 
-    void Service::Search(const std::string &query)
+    SearchRequest Service::Search(const std::string &query, bool refresh)
     {
-        const std::string q = Trim(query);
-        if (q.size() < 2 || !m_running)
-            return;
-        m_searchLoading = true;
-        m_searchLoadingQuery = q;
-        m_currentSearchQuery = q;
-        m_searchError.clear();
-        Enqueue([this, q]
-                {
-            SearchJobResult r = SearchWorker(q);
-            Post([this, q, r = std::move(r)]() mutable {
-                if (q != m_currentSearchQuery) return;   // a newer query superseded this one, drop the stale result
-                m_searchLoading = false;
-                m_searchLoadingQuery.clear();
-                m_searchResultQuery = r.query;
-                m_searchResults = std::move(r.results);
-                m_searchError = r.error;
-            }); });
+        return Start<std::vector<SearchResult>>([this, query, refresh] { return SearchWorker(query, refresh); });
     }
 
     std::string Service::LoadCssWorker(bool forceRefresh)
@@ -497,21 +525,18 @@ namespace Wiki
         return ReadFile(path);
     }
 
-    Service::PageResult Service::LoadPageWorker(std::string titleOrUrl, bool forceRefresh)
+    Page Service::LoadPageWorker(const std::string &title, bool forceRefresh)
     {
-        const std::string title = TitleFromUrlOrTitle(titleOrUrl);
-        PageResult result;
+        if (title.empty()) throw std::runtime_error("Missing wiki title.");
+        Page page;
         std::string css = LoadCssWorker(forceRefresh);
         const std::string pagePath = m_cacheDir + "\\pages\\" + HexHash(Lower(title)) + ".json";
 
         if (!forceRefresh)
         {
             const std::string cached = ReadFile(pagePath);
-            if (!cached.empty() && ParsePageBody(cached, title, css, true, result.page))
-            {
-                result.ok = true;
-                return result;
-            }
+            if (!cached.empty() && ParsePageBody(cached, title, css, true, page))
+                return page;
         }
 
         const std::string url = BuildApiUrl({
@@ -525,32 +550,38 @@ namespace Wiki
             {"disableeditsection", "1"},
         });
         Api::Http::RawResponse resp = Api::Http::Get(url, WikiHeaders(), Api::Http::Scope::Wiki);
-        if (resp.status == 200 && !resp.body.empty() && ParsePageBody(resp.body, title, css, false, result.page))
+        if (!resp.networkError && resp.status == 200 && ParsePageBody(resp.body, title, css, false, page))
         {
             WriteAtomic(pagePath, resp.body);
-            result.ok = true;
-            return result;
+            return page;
         }
-
-        const std::string cached = ReadFile(pagePath);
-        if (!cached.empty() && ParsePageBody(cached, title, css, true, result.page))
-        {
-            result.ok = true;
-            return result;
-        }
-
-        result.page.title = title;
-        result.page.error = resp.networkError ? resp.errorText : ("HTTP " + std::to_string(resp.status));
-        return result;
+        // A failed forced refresh must leave the open page and scroll position intact.
+        throw std::runtime_error(ResponseError(resp));
     }
 
-    Service::SearchJobResult Service::SearchWorker(std::string query)
+    std::vector<SearchResult> Service::SearchWorker(const std::string &query, bool refresh)
     {
-        SearchJobResult out;
-        out.query = query;
+        std::vector<SearchResult> results;
         const std::string path = m_cacheDir + "\\search\\" + HexHash(Lower(query)) + ".json";
-        std::string body = ReadFile(path);
-        if (body.empty())
+        std::string body = refresh ? std::string{} : ReadFile(path);
+        auto j = nlohmann::json::parse(body, nullptr, false);
+        const auto valid = [&] {
+            const auto q = j.find("query");
+            if (q == j.end() || !q->is_object()) return false;
+            bool foundList = false;
+            for (const char *key : {"prefixsearch", "search"})
+            {
+                const auto list = q->find(key);
+                if (list == q->end()) continue;
+                if (!list->is_array()) return false;
+                foundList = true;
+                for (const auto &hit : *list)
+                    if (!hit.contains("title") || !hit["title"].is_string() ||
+                        (hit.contains("snippet") && !hit["snippet"].is_string())) return false;
+            }
+            return foundList;
+        };
+        if (!valid())
         {
             const std::string url = BuildApiUrl({
                 {"action", "query"},
@@ -563,21 +594,13 @@ namespace Wiki
                 {"srlimit", "8"},
             });
             Api::Http::RawResponse resp = Api::Http::Get(url, WikiHeaders(), Api::Http::Scope::Wiki);
-            if (resp.status == 200 && !resp.body.empty())
-            {
-                body = resp.body;
-                WriteAtomic(path, body);
-            }
-            else
-            {
-                out.error = resp.networkError ? resp.errorText : ("HTTP " + std::to_string(resp.status));
-                return out;
-            }
+            j = nlohmann::json::parse(resp.body, nullptr, false);
+            if (resp.networkError || resp.status != 200 || !valid())
+                throw std::runtime_error(ResponseError(resp));
+            WriteAtomic(path, resp.body);
         }
 
-        try
         {
-            nlohmann::json j = nlohmann::json::parse(body);
             std::unordered_set<std::string> seen;
             const auto add = [&](const std::string &title, const std::string &snippet)
             {
@@ -586,7 +609,7 @@ namespace Wiki
                 const std::string key = Lower(title);
                 if (!seen.insert(key).second)
                     return;
-                out.results.push_back(SearchResult{title, StripTags(snippet)});
+                results.push_back(SearchResult{title, StripTags(snippet)});
             };
             const nlohmann::json &q = j["query"];
             if (auto it = q.find("prefixsearch"); it != q.end() && it->is_array())
@@ -596,11 +619,7 @@ namespace Wiki
                 for (const auto &r : *it)
                     add(r.value("title", ""), r.value("snippet", ""));
         }
-        catch (...)
-        {
-            out.error = "Search parse failed.";
-        }
-        return out;
+        return results;
     }
 
     void Service::LoadLists()

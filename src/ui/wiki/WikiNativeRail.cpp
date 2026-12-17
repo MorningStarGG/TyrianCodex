@@ -6,6 +6,8 @@
 #include <gumbo.h>
 
 #include <algorithm>
+#include <charconv>
+#include <string_view>
 #include <cctype>
 #include <cstdlib>
 #include <cstring>
@@ -13,6 +15,20 @@
 
 namespace Wiki
 {
+    std::string NativeRailItem::DisplayText() const
+    {
+        if (quantity.empty()) return text;
+        if (text.empty()) return quantity;
+        return amountFirst ? quantity + " " + text : text + " " + quantity;
+    }
+
+    std::string RailLabelKey(std::string label)
+    {
+        label.erase(std::remove_if(label.begin(), label.end(), [](unsigned char c) { return !std::isalnum(c); }), label.end());
+        for (char &c : label) c = char(std::tolower((unsigned char)c));
+        return label;
+    }
+
     namespace
     {
         std::string Lower(std::string s)
@@ -171,7 +187,7 @@ namespace Wiki
         {
             if (!node || node->type != GUMBO_NODE_ELEMENT) return nullptr;
             const GumboElement& e = node->v.element;
-            if (HasClass(e, "infobox") || HasClass(e, "recipe-box") || HasClass(e, "tc-wiki-rail-fallback"))
+            if (HasClass(e, "infobox") || HasClass(e, "tc-wiki-rail-fallback"))
                 return node;
             const GumboVector* children = &e.children;
             for (unsigned int i = 0; i < children->length; ++i)
@@ -211,7 +227,8 @@ namespace Wiki
             if (e.tag == GUMBO_TAG_IMG)
             {
                 std::string src = Attr(e, "src");
-                if (!src.empty()) imageUrl = ResolveWikiUrl(src);
+                const auto resolved = ResolveWikiUrl(src);
+                if (IsAllowedImageHost(resolved)) imageUrl = resolved;
                 return;
             }
 
@@ -220,58 +237,85 @@ namespace Wiki
                 FindFirstImage((const GumboNode*)children->data[i], imageUrl, imageHref);
         }
 
-        void FlushValue(std::string& text, std::vector<NativeRailItem>& out)
+        bool Numeric(const std::string &text)
         {
-            std::string clean = CleanText(text);
-            text.clear();
-            if (!clean.empty()) out.push_back({ clean, {} });
+            return !text.empty() && std::isdigit((unsigned char)text.front()) &&
+                   text.find_first_not_of("0123456789,.") == std::string::npos;
         }
 
-        void CollectCellItems(const GumboNode* node, std::string& pending, std::vector<NativeRailItem>& out)
+        // Price markup places the amount BEFORE its icon. Disciplines put the
+        // level AFTER it. Never pair across a line break or an unrelated link.
+        struct CellValues
         {
-            if (!node) return;
-            if (node->type == GUMBO_NODE_TEXT || node->type == GUMBO_NODE_WHITESPACE)
-            {
-                if (node->v.text.text) pending += node->v.text.text;
-                return;
-            }
-            if (node->type != GUMBO_NODE_ELEMENT && node->type != GUMBO_NODE_TEMPLATE) return;
-
-            const GumboElement& e = node->v.element;
-            if (e.tag == GUMBO_TAG_BR)
-            {
-                FlushValue(pending, out);
-                return;
-            }
-            if (e.tag == GUMBO_TAG_IMG)
-            {
-                return;
-            }
-            if (e.tag == GUMBO_TAG_A)
-            {
-                FlushValue(pending, out);
-                const std::string text = NodeText(node);
-                std::string href = Attr(e, "href");
-                if (!href.empty()) href = ResolveWikiUrl(href);
-                if (!text.empty()) out.push_back({ text, href });
-                return;
-            }
-
-            const bool block = IsBlockTag(e.tag);
-            if (block) FlushValue(pending, out);
-            const GumboVector* children = &e.children;
-            for (unsigned int i = 0; i < children->length; ++i)
-                CollectCellItems((const GumboNode*)children->data[i], pending, out);
-            if (block) FlushValue(pending, out);
-        }
-
-        std::vector<NativeRailItem> CellItems(const GumboNode* cell)
-        {
-            std::vector<NativeRailItem> out;
+            std::vector<NativeRailItem> items;
             std::string pending;
-            CollectCellItems(cell, pending, out);
-            FlushValue(pending, out);
-            return out;
+            bool canTakeLevel = false;
+
+            void Flush()
+            {
+                auto text = CleanText(pending);
+                pending.clear();
+                if (!text.empty())
+                {
+                    if (canTakeLevel && Numeric(text))
+                        items.back().quantity = std::move(text);
+                    else
+                        items.push_back({std::move(text), {}});
+                }
+                canTakeLevel = false;
+            }
+
+            void Collect(const GumboNode *node, bool price = false)
+            {
+                if (!node) return;
+                if (node->type == GUMBO_NODE_TEXT || node->type == GUMBO_NODE_WHITESPACE)
+                {
+                    pending += node->v.text.text;
+                    return;
+                }
+                if (node->type != GUMBO_NODE_ELEMENT) return;
+                const auto &e = node->v.element;
+                if (e.tag == GUMBO_TAG_BR) { Flush(); return; }
+                if (e.tag == GUMBO_TAG_IMG || e.tag == GUMBO_TAG_A)
+                {
+                    NativeRailItem value{NodeText(node), ResolveWikiUrl(Attr(e, "href"))};
+                    const auto *img = FindFirst(node, GUMBO_TAG_IMG);
+                    if (img)
+                    {
+                        const auto url = ResolveWikiUrl(Attr(img->v.element, "src"));
+                        if (IsAllowedImageHost(url)) value.iconUrl = url;
+                        if (value.text.empty()) value.text = CleanText(Attr(e, "title"));
+                        if (value.text.empty()) value.text = CleanText(Attr(img->v.element, "alt"));
+                        if (price && Numeric(CleanText(pending)))
+                        {
+                            value.quantity = CleanText(pending);
+                            value.amountFirst = true;
+                            pending.clear();
+                        }
+                    }
+                    Flush();
+                    if (!value.text.empty() || !value.iconUrl.empty() || !value.quantity.empty())
+                    {
+                        canTakeLevel = img && !price;
+                        items.push_back(std::move(value));
+                    }
+                    return;
+                }
+                const bool isPrice = HasClass(e, "price");
+                const bool block = isPrice || IsBlockTag(e.tag);
+                if (block) Flush();
+                for (unsigned i = 0; i < e.children.length; ++i)
+                    Collect(static_cast<const GumboNode *>(e.children.data[i]), price || isPrice);
+                if (block) Flush();
+            }
+        };
+
+        std::vector<NativeRailItem> CellItems(const GumboNode *cell)
+        {
+            CellValues values;
+            values.Collect(cell);
+            values.Flush();
+            return std::move(values.items);
         }
 
         void DirectCells(const GumboNode* tr, std::vector<const GumboNode*>& cells)
@@ -317,66 +361,113 @@ namespace Wiki
                 CollectDefinitionLists((const GumboNode*)children->data[i], lists);
         }
 
-        int ParseFirstInt(const std::vector<NativeRailItem>& values);
-        std::string LabelKey(std::string s);
-
-        void AppendDefinitionRows(const GumboNode* root, NativeRail& rail)
+        std::string DisclosureId(const GumboElement &e)
         {
-            std::vector<const GumboNode*> lists;
-            CollectDefinitionLists(root, lists);
-            for (const GumboNode* dl : lists)
-            {
-                std::string label;
-                std::vector<NativeRailItem> values;
-                auto flush = [&]() {
-                    if (label.empty()) return;
-                    NativeRailRow row;
-                    row.label = label;
-                    row.values = std::move(values);
-                    if (LabelKey(row.label) == "api") rail.apiId = ParseFirstInt(row.values);
-                    rail.rows.push_back(std::move(row));
-                    label.clear();
-                    values.clear();
-                };
+            constexpr std::string_view prefix = "mw-customtoggle-";
+            std::istringstream classes(Attr(e, "class"));
+            std::string token;
+            while (classes >> token)
+                if (token.rfind(prefix, 0) == 0 && token.size() > prefix.size())
+                    return "mw-customcollapsible-" + token.substr(prefix.size());
+            return {};
+        }
 
-                const GumboVector* children = &dl->v.element.children;
-                for (unsigned int i = 0; i < children->length; ++i)
+        void AppendDefinitionRows(const GumboNode *root, NativeRail &rail)
+        {
+            std::vector<const GumboNode *> lists;
+            CollectDefinitionLists(root, lists);
+            for (auto *dl : lists)
+            {
+                NativeRailRow row;
+                auto flush = [&] {
+                    if (row.label.empty()) return;
+                    rail.rows.push_back(std::move(row));
+                    row = {};
+                };
+                const auto &children = dl->v.element.children;
+                for (unsigned i = 0; i < children.length; ++i)
                 {
-                    const GumboNode* child = (const GumboNode*)children->data[i];
-                    if (!child || child->type != GUMBO_NODE_ELEMENT) continue;
-                    if (child->v.element.tag == GUMBO_TAG_DT)
+                    const auto *child = static_cast<const GumboNode *>(children.data[i]);
+                    if (IsElement(child, GUMBO_TAG_DT))
                     {
                         flush();
-                        label = NodeText(child);
+                        row.label = NodeText(child);
                     }
-                    else if (child->v.element.tag == GUMBO_TAG_DD && !label.empty())
+                    else if (IsElement(child, GUMBO_TAG_DD) && !row.label.empty())
                     {
-                        std::vector<NativeRailItem> items = CellItems(child);
-                        values.insert(values.end(), items.begin(), items.end());
+                        auto id = DisclosureId(child->v.element);
+                        if (!id.empty())
+                        {
+                            const auto target = std::find_if(lists.begin(), lists.end(), [&](const auto *list) {
+                                return Attr(list->v.element, "id") == id;
+                            });
+                            if (target != lists.end())
+                            {
+                                auto entries = CellItems(*target);
+                                if (!entries.empty())
+                                {
+                                    row.disclosure = id;
+                                    row.values = std::move(entries);
+                                    continue;
+                                }
+                            }
+                            // Suppress dead browser instructions if the wiki omitted the target.
+                            row.values.push_back({"Unavailable", {}});
+                            continue;
+                        }
+                        auto items = CellItems(child);
+                        row.values.insert(row.values.end(), items.begin(), items.end());
                     }
                 }
                 flush();
             }
         }
 
-        int ParseFirstInt(const std::vector<NativeRailItem>& values)
+        int PositiveId(std::string_view s)
         {
-            for (const NativeRailItem& v : values)
-            {
-                const char* s = v.text.c_str();
-                while (*s && !std::isdigit((unsigned char)*s)) ++s;
-                if (*s) return std::atoi(s);
-            }
-            return 0;
+            int id = 0;
+            const auto parsed = std::from_chars(s.data(), s.data() + s.size(), id);
+            return parsed.ec == std::errc{} && parsed.ptr == s.data() + s.size() && id > 0 ? id : 0;
         }
 
-        std::string LabelKey(std::string s)
+        void IdentifyRail(const GumboNode *root, NativeRail &rail)
         {
-            s = Lower(CollapseSpace(s));
-            s.erase(std::remove_if(s.begin(), s.end(), [](unsigned char ch) {
-                return !std::isalnum(ch);
-            }), s.end());
-            return s;
+            const auto &e = root->v.element;
+            const bool itemClass = HasClass(e, "item");
+            const bool area = HasClass(e, "area") || HasClass(e, "zone") || HasClass(e, "instance") ||
+                              HasClass(e, "strike") || HasClass(e, "region");
+            for (const auto &row : rail.rows)
+            {
+                if (RailLabelKey(row.label) != "api") continue;
+                if (rail.apiId || row.values.size() != 1) { rail.isItem = false; return; }
+                const auto &v = row.values.front();
+                rail.apiId = PositiveId(v.text);
+                if (!rail.apiId || area) return;
+                if (v.href.empty()) { rail.isItem = itemClass; continue; }
+                constexpr std::string_view endpoint = "https://api.guildwars2.com/v2/items";
+                std::string_view url(v.href);
+                if (url.substr(0, endpoint.size()) != endpoint) return;
+                url.remove_prefix(endpoint.size());
+                if (url.substr(0, 1) == "/")
+                    rail.isItem = PositiveId(url.substr(1, url.find('?') - 1)) == rail.apiId;
+                else if (url.substr(0, 1) == "?")
+                {
+                    int ids = 0;
+                    while (!url.empty())
+                    {
+                        url.remove_prefix(1);
+                        const auto arg = url.substr(0, url.find('&'));
+                        if (arg.substr(0, 4) == "ids=")
+                        {
+                            if (ids) return;
+                            ids = PositiveId(arg.substr(4));
+                            if (!ids) return;
+                        }
+                        url.remove_prefix(arg.size());
+                    }
+                    rail.isItem = ids == rail.apiId;
+                }
+            }
         }
 
         // A region/area infobox stat is the OUTER <span style="white-space:nowrap;">86<span class="inline-icon">
@@ -434,7 +525,7 @@ namespace Wiki
                 return;
             }
 
-            if (e.tag == GUMBO_TAG_A && HasClass(e, "image"))
+            if (e.tag == GUMBO_TAG_A && (HasClass(e, "image") || HasClass(e, "mw-file-description")))
             {
                 NativeRailImage im;
                 FindFirstImage(node, im.url, im.href);
@@ -471,11 +562,6 @@ namespace Wiki
             const GumboNode* root = FindRailRoot(gumbo->root);
             if (!root) root = gumbo->root;
 
-            // Only an ITEM infobox's "API" row is an item id (looked up in the item catalog for the TP card / name /
-            // icon). Area / zone / strike / instance infoboxes ("infobox area" etc.) put a MAP id in the API row, so
-            // their apiId must NOT be treated as an item -- else the rail title/icon became a random item by id.
-            rail.isItem = (root->type == GUMBO_NODE_ELEMENT) && HasClass(root->v.element, "item");
-
             // A region/area infobox has a completion-stats block and/or a captioned map image. For those we render
             // the stats row + the map/screenshot images (NOT a header icon -- the first <img> there is a stat icon,
             // which is what put a stray heart in the header). Plain item infoboxes keep the small header icon.
@@ -487,7 +573,9 @@ namespace Wiki
             }
             else
             {
-                FindFirstImage(root, rail.imageUrl, rail.imageHref);          // the small header icon
+                const auto *icon = FindFirstWithClass(root, "infobox-icon");
+                if (icon || IsElement(root, GUMBO_TAG_TABLE) || HasClass(root->v.element, "tc-wiki-rail-banner"))
+                    FindFirstImage(icon ? icon : root, rail.imageUrl, rail.imageHref);
                 CollectAreaImageNodes(root, false, {}, rail.images, 80);      // + large gallery/screenshot images (item/decoration infoboxes)
                 if (!rail.imageUrl.empty())                                   // never repeat the header icon as a gallery image
                     rail.images.erase(std::remove_if(rail.images.begin(), rail.images.end(),
@@ -506,7 +594,7 @@ namespace Wiki
             }
 
             AppendDefinitionRows(root, rail);
-            if (!rail.rows.empty()) return rail;
+            if (!rail.rows.empty()) { IdentifyRail(root, rail); return rail; }
 
             const GumboNode* table = FindRailTable(root);
             if (!table) table = IsElement(root, GUMBO_TAG_TABLE) ? root : FindFirst(root, GUMBO_TAG_TABLE);
@@ -536,9 +624,9 @@ namespace Wiki
                     row.values.insert(row.values.end(), items.begin(), items.end());
                 }
                 if (row.label.empty() && row.values.empty()) continue;
-                if (LabelKey(row.label) == "api") rail.apiId = ParseFirstInt(row.values);
                 rail.rows.push_back(std::move(row));
             }
+            IdentifyRail(root, rail);
         }
         catch (...) {}
         return rail;

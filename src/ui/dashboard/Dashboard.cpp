@@ -75,15 +75,16 @@ namespace
 
     std::map<std::string, float> g_hoverAnim; // per-widget hover-chrome reveal (0..1), drives the inline strip
     // Hover-chrome bands are REAL layout space (the header slides the body down, it never overlays it), so the
-    // body grows while one is open. The panel must NOT breathe with it -- g_bodyH is measured band-FREE (minus
+    // body grows while one is open. The panel must NOT breathe with it -- the body is measured band-FREE (minus
     // g_bandTotal) and the panel instead carries one fixed band of slack at its BOTTOM (g_bandReserve), which
     // reads as padding under the last card. Both are reset each frame before the widget loop.
     float g_bandTotal = 0.f;   // sum of the bands open this frame (subtracted from the body measure)
     float g_bandReserve = 0.f; // one bandH while ANY widget uses hover chrome, else 0
 
-    bool g_open = false;
+    constexpr const char *kPanelId = "##tcDashPanel";
+    bool g_open = false, g_raise = false;
     float g_anim = 0.f;                    // 0 closed .. 1 open
-    float g_bodyH = 320.f;                 // measured body content height (drives the panel height; 1-frame lag)
+    float g_autoHeight = 378.f;            // measured natural panel height in logical pixels
     double g_lastInside = 0.0;             // last time the cursor was over the panel/handle (auto-hide-on-leave)
     constexpr float kAutoHideDelay = 1.4f; // seconds the cursor must be away before auto-collapse
 
@@ -213,6 +214,7 @@ void Dashboard::RegisterConfig()
 void Dashboard::Toggle()
 {
     g_open = !g_open;
+    g_raise = g_open;
     if (g_open)
         Notify::MarkAllRead();
 }
@@ -753,8 +755,15 @@ namespace
     }
 }
 
+float Dashboard::AutomaticHeight()
+{
+    const float ui = Gw2Ui::GlobalScale();
+    return std::min(std::max(g_autoHeight, MinHeight), HeightLimit(ImGui::GetIO().DisplaySize.y, ui));
+}
+
 void Dashboard::ResetInteraction()
 {
+    Gw2Ui::CancelResize(kPanelId);
     g_hDown = g_hDragged = false;
     g_dragKey.clear();
 }
@@ -882,14 +891,11 @@ void Dashboard::Render(App &app)
         return; // panel fully closed
 
     // ---- panel geometry ----
-    const float panelWLocal = std::min(std::max(app.config.dashWidth, 300.f), 600.f);
-    const float panelW = panelWLocal * ui;
-    const float headerH = 30.f * ui;
-    // + g_bandReserve: one hover-header's worth of slack under the last card, so revealing a header consumes it
-    // instead of growing the panel (or popping a body scrollbar, which would reflow every widget's width). It is
-    // 0 unless some widget actually uses hover chrome. Measured inside the body -- bandH scales with dashTextScale.
-    float panelH = headerH + g_bodyH + g_bandReserve + 28.f * ui;
-    panelH = std::min(std::max(panelH, 160.f * ui), 0.80f * H);
+    const float maxW = std::max(1.f, std::min(600.f * ui, W - (vert ? hT + m : 2.f * m)));
+    const float maxH = HeightLimit(H, ui) * ui;
+    const float panelW = std::min(std::max(app.config.dashWidth, 300.f) * ui, maxW);
+    const float preferredH = app.config.dashAutoHeight ? AutomaticHeight() : app.config.dashHeight;
+    const float panelH = std::min(std::max(preferredH, MinHeight) * ui, maxH);
 
     const float hCenterY = (hMin.y + hMax.y) * 0.5f;
     const float hCenterX = (hMin.x + hMax.x) * 0.5f;
@@ -909,17 +915,28 @@ void Dashboard::Render(App &app)
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, std::max(0.05f, g_anim));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 6.f * ui);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, ui);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.f * ui, 8.f * ui));
+    const ImVec2 padding(10.f * ui, 8.f * ui);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, padding);
     ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.045f, 0.038f, 0.028f, 0.975f));
     ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.50f, 0.42f, 0.24f, 0.55f));
-    ImGui::Begin("##tcDashPanel", nullptr,
+    ImGui::Begin(kPanelId, nullptr,
                  ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
                      ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar |
                      ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav);
     {
+        if (g_raise && g_open && Gw2Ui::RaiseWindow())
+            g_raise = false;
+        // Keep the grip clear of the header buttons when resizing upwards.
+        const bool topGrip = edge == 1 || (vert && hCenterY > H * 0.5f);
+        // Child windows win hit testing over their parent. Keep the whole grip outside the
+        // scrolling child and clear of header controls, including at the smallest UI scale.
+        const float gripSize = app.config.dashLocked ? 0.f : Gw2Ui::Scaled(Gw2Ui::ResizeGripSize);
+        const float inset = topGrip ? std::max(0.f, gripSize - padding.x + 2.f * ui) : 0.f;
+
         // header: [+] add  [book] open guide (left)  |  centered title  |  [x] close (right). Every icon has a tooltip.
-        const ImVec2 hbase = ImGui::GetCursorScreenPos();
-        const float cw = ImGui::GetContentRegionAvail().x;
+        const ImVec2 header = ImGui::GetCursorScreenPos();
+        const ImVec2 hbase(header.x + inset, header.y);
+        const float cw = ImGui::GetContentRegionAvail().x - 2.f * inset;
         const float rowH = 24.f * ui;
         ImDrawList *hdl = ImGui::GetWindowDrawList();
 
@@ -959,12 +976,15 @@ void Dashboard::Render(App &app)
         const char *profName = profNameS.c_str();
         const float caretW = 13.f * ui, chipPad = 8.f * ui;
         const float nameW = Gw2Ui::MeasureWidth(profName, 14.f);
-        const float chipW = std::min(150.f * ui, nameW + caretW + chipPad * 2.f);
+        // Reserve the title's minimum legible width at both the panel and profile-name limits.
+        const float titleMin = Gw2Ui::MeasureWidth("Dashboard", 12.f);
+        const float chipLimit = std::clamp(cw - 82.f * ui - titleMin, 40.f * ui, 150.f * ui);
+        const float chipW = std::min(chipLimit, nameW + caretW + chipPad * 2.f);
         const float chipRight = hbase.x + cw - 16.f * ui - 8.f * ui; // 8px gap before the X
         const float chipLeft = chipRight - chipW;
         const ImVec2 chipMin(chipLeft, hbase.y + (rowH - 20.f * ui) * 0.5f), chipMax(chipRight, chipMin.y + 20.f * ui);
         ImGui::SetCursorScreenPos(chipMin);
-        ImGui::InvisibleButton("##dashprof", ImVec2(chipW, 20.f));
+        ImGui::InvisibleButton("##dashprof", ImVec2(chipW, 20.f * ui));
         const bool pHov = ImGui::IsItemHovered();
         if (ImGui::IsItemClicked())
             g_profMenuReq = true;
@@ -1007,14 +1027,17 @@ void Dashboard::Render(App &app)
         hdl->AddLine(ImVec2(xp.x + 2.f * ui, xp.y + 3.f * ui), ImVec2(xp.x + 13.f * ui, xp.y + 14.f * ui), xc, 1.6f * ui);
         hdl->AddLine(ImVec2(xp.x + 13.f * ui, xp.y + 3.f * ui), ImVec2(xp.x + 2.f * ui, xp.y + 14.f * ui), xc, 1.6f * ui);
 
-        ImGui::SetCursorScreenPos(ImVec2(hbase.x, hbase.y + rowH));
+        ImGui::SetCursorScreenPos(ImVec2(header.x, header.y + rowH));
         Gw2Ui::Divider(0.f);
 
         // body (scrolls when content exceeds the clamped panel height). All widget text + measured row
         // heights scale by the user's "Text size" setting (one knob, applied uniformly).
         g_rows.clear();
         Gw2Ui::PushTextScale(std::min(std::max(app.config.dashTextScale, 1.0f), 1.6f));
-        Gw2Ui::BeginScrollArea("##dashBody");
+        const float footer = topGrip ? 0.f : std::max(0.f, gripSize - padding.y);
+        const float bodyHeight = std::max(1.f, ImGui::GetContentRegionAvail().y - footer);
+        const float chrome = ImGui::GetWindowSize().y - bodyHeight;
+        Gw2Ui::BeginScrollArea("##dashBody", bodyHeight);
         {
             const float bodyW = ImGui::GetContentRegionAvail().x;
             const auto columns = Gw2Ui::MeasureColumns(2, 190.f, 8.f, bodyW);
@@ -1065,7 +1088,8 @@ void Dashboard::Render(App &app)
             // Band-FREE height: the panel sizes as if no hover header were open, so it never breathes as you
             // sweep the cursor down a column. The open band is absorbed by g_bandReserve (added to the panel
             // height below), which is why it also can't push content past the body and pop a scrollbar.
-            g_bodyH = ImGui::GetCursorPosY() - g_bandTotal;
+            const float naturalBody = ImGui::GetCursorPosY() - g_bandTotal + g_bandReserve;
+            g_autoHeight = std::ceil(chrome + naturalBody) / ui;
 
             // Edge auto-scroll while a widget is held: reaching for a drop spot that is scrolled out of view is
             // otherwise impossible, because the drop target is hit-tested against g_rows -- the rows currently
@@ -1110,56 +1134,32 @@ void Dashboard::Render(App &app)
         Gw2Ui::EndScrollArea();
         Gw2Ui::PopTextScale();
 
-        // --- resize from the bottom corners: a corner grab handle (diagonal grip lines) in the panel's free
-        // side PADDING column (the `##dashBody` child doesn't cover the padding, so the click lands), with the
-        // corner resize cursor. Left dock -> bottom-right; right dock -> bottom-left; top/bottom -> both.
         if (g_open && g_anim > 0.95f && !app.config.dashLocked)
         {
-            // A generous corner grab so it's easy to hit (the old 10x28 strip was fiddly). The hotspot extends
-            // gripW inward from the free edge and gripH up from the bottom, overlapping the body's corner.
-            const float gripW = 24.f * ui, gripH = 40.f * ui;
-            auto cornerGrip = [&](const char *id, bool leftCorner)
+            auto grip = [&](bool left)
             {
-                const float ex = leftCorner ? pPos.x : pPos.x + panelW; // the free vertical edge
-                ImGui::SetCursorScreenPos(ImVec2(leftCorner ? ex : ex - gripW, pPos.y + panelH - gripH));
-                ImGui::InvisibleButton(id, ImVec2(gripW, gripH));
-                const bool active = ImGui::IsItemActive();
-                const bool actHov = active || ImGui::IsItemHovered();
-                if (actHov)
-                    ImGui::SetMouseCursor(leftCorner ? ImGuiMouseCursor_ResizeNESW : ImGuiMouseCursor_ResizeNWSE);
-                ImDrawList *gdl = ImGui::GetWindowDrawList();
-                const ImU32 lc = actHov ? Gw2Ui::kGold : IM_COL32(150, 128, 80, 205);
-                const ImVec2 c(ex, pPos.y + panelH); // the corner
-                for (int k = 0; k < 4; ++k)
+                Gw2Ui::ResizeGrip spec{{300.f * ui, MinHeight * ui}, {maxW, maxH}, left, topGrip};
+                spec.anchor = {hCenterX, hCenterY};
+                spec.centerX = !vert;
+                spec.centerY = vert;
+                spec.margin = m;
+                const auto resize = Gw2Ui::CornerResize(left ? "##resizeLeft" : "##resizeRight", spec);
+                if (resize.horizontal)
+                    app.config.dashWidth = std::max(300.f, resize.size.x / ui);
+                if (resize.vertical)
                 {
-                    const float o = (5.f + k * 5.f) * ui; // bigger, more grip lines so it reads as a resize handle
-                    if (leftCorner)
-                        gdl->AddLine(ImVec2(c.x + o, c.y), ImVec2(c.x, c.y - o), lc, actHov ? 2.f * ui : 1.6f * ui);
-                    else
-                        gdl->AddLine(ImVec2(c.x - o, c.y), ImVec2(c.x, c.y - o), lc, actHov ? 2.f * ui : 1.6f * ui);
+                    app.config.dashHeight = std::max(MinHeight, resize.size.y / ui);
+                    app.config.dashAutoHeight = false;
                 }
-                if (active)
-                {
-                    float nw;
-                    if (edge == 2)
-                        nw = io.MousePos.x - pPos.x; // left dock: right edge moves
-                    else if (edge == 3)
-                        nw = (pPos.x + panelW) - io.MousePos.x; // right dock: left edge moves
-                    else
-                        nw = 2.f * std::fabs(io.MousePos.x - hCenterX); // top/bottom: symmetric, centred
-                    app.config.dashWidth = std::min(std::max(nw / ui, 300.f), 600.f);
+                if (resize.reset)
+                    app.config.dashAutoHeight = true;
+                if (resize.horizontal || resize.vertical || resize.reset)
                     app.settingsDirty = true;
-                }
             };
-            if (edge == 2)
-                cornerGrip("##rzBR", false);
-            else if (edge == 3)
-                cornerGrip("##rzBL", true);
-            else
-            {
-                cornerGrip("##rzBL", true);
-                cornerGrip("##rzBR", false);
-            }
+            if (edge != 2)
+                grip(true);
+            if (edge != 3)
+                grip(false);
         }
 
         // quick-add + disable/remove confirm popups (opened at panel level so their ids resolve)

@@ -1,5 +1,6 @@
 #pragma once
 class App;
+struct Config;
 
 // The Info Panel: up to five Titan/ElvUI-style data-text bars docked near the top or bottom of the screen, with
 // three zones (left / center / right) in each configurable strip. Like the HUD bar, every setting lives in Config
@@ -10,6 +11,7 @@ namespace InfoPanel
     void ResetInteraction();
     void RegisterConfig(); // register infoBars with ConfigProfiles (call ONCE, before ConfigProfiles::Init)
     void Render(App &app);
+    bool OverridesPointer(const Config &cfg);
     void DrawSettings(App &app, const char *page); // SEC_INFO; page="" = Layout & texts, else a data-text key
     void SetSettingsBar(int index);                // select Bar 1-5 in the Options page (0-based)
     bool IsEnabled(App &app);                      // is the Info Panel bar on in the active profile?

@@ -1,5 +1,8 @@
 #include "ui/HeartTaskDetails.h"
 #include "ui/Gw2Ui.h"
+#include "ui/dashboard/Dashboard.h"
+#include "ui/profiles/ProfileStore.h"
+#include "ui/gw2ui/Scale.h"
 #include "app/State.h"
 #include "Shared.h"
 #include "ui/InputProbe.h"
@@ -256,7 +259,7 @@ namespace
 
     void CheckStableButtonAndPanel()
     {
-        for (float scale : {0.75f, 1.f, 1.5f, 2.f})
+        for (float scale : {0.60f, 0.75f, 1.f, 1.5f, 2.f})
             for (ImVec2 display : {ImVec2(800.f, 600.f), ImVec2(360.f, 240.f)})
                 for (ImVec2 anchor : {ImVec2(250.f, 100.f), ImVec2(1.f, 1.f), ImVec2(display.x - 1.f, display.y - 1.f)})
                 {
@@ -423,6 +426,208 @@ namespace
         draw(410, false);
     }
 
+    void CheckProfileBinding()
+    {
+        Profiles::PerCharProfiles<int> store;
+        int live = 0, applied = 0;
+        store.Configure([&] { return live; }, [&](int v) { live = v; ++applied; },
+                        [](int v) { return nlohmann::json(v); },
+                        [](const nlohmann::json &v) { return v.get<int>(); }, [] { return 1; });
+        store.BindCharacter("");
+        live = 7;
+        store.BindCharacter("");
+        store.BindCharacter("default");
+        Check(applied == 1 && live == 7, "Unresolved character must not reset interactions each frame");
+        store.BindCharacter("Character");
+        Check(live == 1 && applied == 2, "New character did not start from defaults");
+        store.BindCharacter("");
+        Check(live == 7 && applied == 3, "Outgoing profile was not captured");
+        nlohmann::json saved;
+        store.Serialize(saved, "profiles");
+        live = 9;
+        Check(store.Deserialize(saved, "profiles"), "Could not reload profiles");
+        store.BindCharacter("");
+        Check(live == 7 && applied == 4, "Reload must apply the restored profile once");
+    }
+
+    void CheckZoom()
+    {
+        namespace Scale = Gw2Ui::Scale;
+        for (int i = 0; i < Scale::Count; ++i)
+            Check(Scale::Index(Scale::Value(i)) == i, "Every percentage should round-trip");
+        Check(Scale::Snap(0.f) == 0.6f && Scale::Snap(8.f) == 2.f && Scale::Snap(NAN) == 1.f,
+              "Scale limits and invalid values");
+        Check(!std::strcmp(Scale::Labels()[0], "60%") && !std::strcmp(Scale::Labels()[Scale::Count - 1], "200%"),
+              "Scale labels must match both endpoints");
+        Scale::Inherited zoom;
+        Check(zoom.follow && zoom.Effective(.75f) == .75f, "Follow global zoom by default");
+        zoom.Follow(false, .75f);
+        Check(zoom.Effective(2.f) == .75f, "First explicit switch must keep displayed zoom");
+        zoom.Follow(true, 2.f);
+        zoom.Set(Scale::Value(Scale::Index(zoom.Effective(.8f)) + 1));
+        Check(!zoom.follow && zoom.Effective(.6f) == .85f, "Adjustments start at the effective value");
+        zoom.Set(1.1f);
+        zoom.Follow(true, .75f);
+        Check(zoom.Effective(.6f) == .6f, "Following must be continuous");
+        zoom.Follow(false, .6f);
+        Check(zoom.Effective(.75f) == 1.1f, "Restore independent preference");
+        zoom.independent = 0;
+        zoom.Normalize(1.25f);
+        Check(zoom.independent == 1.25f, "Missing independent value uses current scale");
+    }
+
+    void CheckOverlayRegions()
+    {
+        Harness ui;
+        auto &io = ImGui::GetIO();
+        using Input = Gw2Ui::OverlayInput;
+        auto draw = [&](Input input, float x, bool left = false, bool right = false)
+        {
+            io.MousePos = {x, 52.f};
+            io.MouseDown[0] = left;
+            io.MouseDown[1] = right;
+            ImGui::NewFrame();
+            Gw2Ui::BeginInteractions(false);
+            Gw2Ui::BeginOverlay("##regions", {30.f, 40.f}, {400.f, 24.f},
+                                input == Input::Whole ? 0 : ImGuiWindowFlags_NoMouseInputs);
+            auto hit = Gw2Ui::OverlayRegion("Distance", {40.f, 40.f}, {130.f, 64.f}, input);
+            Gw2Ui::OverlayRegion("ETA", {150.f, 40.f}, {245.f, 64.f}, input);
+            Gw2Ui::OverlayRegion("clipped", {400.f, 40.f}, {600.f, 64.f}, input);
+            if (hit.rightClicked)
+                ImGui::OpenPopup("##details");
+            if (ImGui::BeginPopup("##details"))
+            {
+                ImGui::TextUnformatted("Data text options");
+                ImGui::EndPopup();
+            }
+            ImGui::End();
+            Gw2Ui::EndInteractions();
+            ImGui::Render();
+            return hit;
+        };
+        for (Input input : {Input::Whole, Input::Regions, Input::Passive})
+        {
+            draw(input, 60);
+            auto hit = draw(input, 60);
+            Check(io.WantCaptureMouse == (input != Input::Passive) && hit.hovered == (input != Input::Passive),
+                  "Data region hit does not match input mode");
+            draw(input, 140);
+            Check(io.WantCaptureMouse == (input == Input::Whole), "Spacer should only capture in standard mode");
+            draw(input, 445);
+            Check(!io.WantCaptureMouse, "Clipped region captured outside visible bar");
+        }
+        draw(Input::Regions, 60);
+        draw(Input::Regions, 60, true);
+        Check(draw(Input::Regions, 60).clicked, "Interactive region lost left click");
+        Check(draw(Input::Regions, 60, false, true).rightClicked, "Data-only region lost right click");
+        draw(Input::Passive, 60);
+        Check(!ImGui::GetCurrentContext()->OpenPopupStack.empty(), "Override release must preserve an open popup");
+    }
+
+    void CheckPanelGrip()
+    {
+        Check(Dashboard::HeightLimit(1080, 2.f) == 432.f, "Dashboard screen cap must apply after scaling");
+        for (int dock = 0; dock < 4; ++dock)
+        {
+            Harness ui;
+            auto &io = ImGui::GetIO();
+            const bool left = dock == 3, top = dock == 1;
+            Gw2Ui::ResizeGrip spec{{300.f, 160.f}, {600.f, 480.f}, left, top};
+            spec.anchor = {400, 300};
+            spec.centerX = dock < 2;
+            spec.centerY = !spec.centerX;
+            auto frame = [&](float dx, float dy, bool down)
+            {
+                io.MousePos = {left ? 207.f - dx : 593.f + dx, top ? 207.f - dy : 393.f + dy};
+                io.MouseDown[0] = down;
+                ImGui::NewFrame();
+                Gw2Ui::BeginInteractions(false);
+                Gw2Ui::BeginOverlay("##panel", {200.f, 200.f}, {400.f, 200.f});
+                auto result = Gw2Ui::CornerResize("##grip", spec);
+                ImGui::End();
+                Gw2Ui::EndInteractions();
+                ImGui::Render();
+                return result;
+            };
+            frame(0, 0, false);
+            frame(0, 0, true);
+            auto result = frame(20, 1, true);
+            Check(result.horizontal && !result.vertical && result.size.x == (dock < 2 ? 440.f : 420.f),
+                  "Horizontal drag must preserve automatic height");
+            result = frame(20, 30, true);
+            Check(result.vertical && result.size.y == (dock < 2 ? 230.f : 260.f), "Dock resize direction or anchor is wrong");
+            result = frame(400, 400, true);
+            Check(result.size.x == 600.f && result.size.y == 480.f, "Drag ignored screen limit");
+            frame(0, 0, false);
+            // Let the previous drag expire before a fresh pair of clicks.
+            io.DeltaTime = io.MouseDoubleClickTime + .1f;
+            frame(0, 0, false);
+            io.DeltaTime = 1.f / 60.f;
+            frame(0, 0, true);
+            frame(0, 0, false);
+            Check(frame(0, 0, true).reset, "Double-click must restore automatic height");
+            frame(0, 0, false);
+        }
+    }
+
+    void CheckResizeActivity()
+    {
+        Harness ui;
+        auto &io = ImGui::GetIO();
+        io.DisplaySize = {1800, 1200};
+        float width = 1000.f, height = 800.f, rail = 250.f;
+        bool open = true;
+        auto frame = [&](ImVec2 mouse, bool down, bool expectGrip, bool expectSplit)
+        {
+            io.MousePos = mouse;
+            io.MouseDown[0] = down;
+            ImGui::NewFrame();
+            ImGui::SetNextWindowPos({50, 50});
+            bool resizing = true, splitting = true;
+            Check(Gw2Ui::BeginWindow("Reader", &open, "Reader", "", nullptr, 0, nullptr, &width, &height,
+                                     false, &resizing), "Resize test window missing");
+            Gw2Ui::VSplitter("##rail", 150.f + rail, 200.f, 300.f, &rail, 100.f, 450.f, &splitting);
+            Gw2Ui::EndWindow();
+            ImGui::Render();
+            Check(resizing == expectGrip, "Unexpected window resize activity");
+            Check(splitting == expectSplit, "Unexpected divider activity");
+        };
+        frame({400, 250}, false, false, false);
+        frame({400, 250}, true, false, true);
+        frame({420, 250}, true, false, true);
+        frame({420, 250}, true, false, true);
+        frame({420, 250}, false, false, false);
+        Check(rail == 270.f, "Splitter width drifted");
+        const ImVec2 grip(50.f + width - 8.f, 50.f + height - 8.f);
+        const ImVec2 moved(grip.x + 35.f, grip.y);
+        frame(grip, false, false, false);
+        frame(grip, true, false, false);
+        frame(moved, true, true, false);
+        frame(moved, true, true, false);
+        frame(moved, false, false, false);
+        Check(width == 1035.f, "Window width drifted");
+    }
+
+    void CheckWindowOrder()
+    {
+        Harness ui;
+        ImGui::NewFrame();
+        ImGui::Begin("Dashboard");
+        ImGui::End();
+        ImGui::Begin("Shortcut");
+        ImGui::SetWindowFocus();
+        auto *focus = ImGui::GetCurrentWindow();
+        ImGui::End();
+        ImGui::Begin("Dashboard");
+        Check(Gw2Ui::RaiseWindow(), "Explicit open should raise this window");
+        auto &g = *ImGui::GetCurrentContext();
+        Check(g.Windows.back() == g.CurrentWindow && g.NavWindow == focus, "Raising must preserve focus");
+        ImGui::OpenPopup("##test");
+        Check(!Gw2Ui::RaiseWindow(), "Do not cover an open popup");
+        ImGui::End();
+        ImGui::Render();
+    }
+
     void CheckOverlayRouting()
     {
         Harness ui;
@@ -493,7 +698,7 @@ namespace
         HeartTaskAction first, second;
         first.ShortText = "Examine Dwarven Headstones and give a response after comparing the name on the headstone with the documented answers.";
         second.Text = "Study another nearby relic and return to Arcanist Vance."; // Schema-compatible full-text fallback.
-        for (float scale : {0.75f, 1.f, 1.5f, 2.f})
+        for (float scale : {0.60f, 0.75f, 1.f, 1.5f, 2.f})
         {
             Gw2Ui::SetGlobalScale(scale);
             ui.Settle(ImVec2(-100.f, -100.f));
@@ -508,7 +713,8 @@ namespace
             float bottom = group.Instruction.Position.y + group.Instruction.Size.y;
             for (const auto &row : group.Actions)
             {
-                Check(row.Position.y > bottom && row.Position.x >= 0.f && row.Position.x + row.Size.x <= display.x,
+                // Fractional pixel scales may round the sum a single float ULP above the edge.
+                Check(row.Position.y > bottom && row.Position.x >= 0.f && row.Position.x + row.Size.x <= std::nextafter(display.x, FLT_MAX),
                       "Wrapped actions must keep their spacing and screen bounds as a complete block");
                 bottom = row.Position.y + row.Size.y;
             }
@@ -522,7 +728,7 @@ namespace
     void CheckFrameworkTextTables()
     {
         Harness ui;
-        for (float scale : {0.75f, 1.f, 1.5f, 2.f})
+        for (float scale : {0.60f, 0.75f, 1.f, 1.5f, 2.f})
         {
             Gw2Ui::SetGlobalScale(scale);
             ImGuiIO &io = ImGui::GetIO();
@@ -701,7 +907,7 @@ namespace
     void CheckChecklistLayout()
     {
         Harness ui;
-        for (float scale : {0.75f, 1.f, 1.5f, 2.f})
+        for (float scale : {0.60f, 0.75f, 1.f, 1.5f, 2.f})
         {
             Gw2Ui::SetGlobalScale(scale);
             ImGui::NewFrame();
@@ -732,7 +938,7 @@ namespace
     void CheckRightClusterLayout()
     {
         Harness ui;
-        for (float scale : {0.75f, 1.f, 1.5f, 2.f})
+        for (float scale : {0.60f, 0.75f, 1.f, 1.5f, 2.f})
             for (float width : {220.f, 580.f})
             {
                 Gw2Ui::SetGlobalScale(scale);
@@ -775,7 +981,7 @@ namespace
         Harness ui;
         ImGui::GetIO().DisplaySize = ImVec2(900.f, 1400.f);
         constexpr ImU32 border = IM_COL32(91, 47, 231, 255), title = IM_COL32(31, 173, 121, 255);
-        for (float scale : {0.75f, 1.f, 1.5f, 2.f})
+        for (float scale : {0.60f, 0.75f, 1.f, 1.5f, 2.f})
             for (float localScale : {1.f, 1.25f})
                 for (float width : {300.f, 620.f})
                     for (const char *distance : {"near", "24m", "1.2km"})
@@ -852,7 +1058,7 @@ namespace
     {
         Harness ui;
         ImGui::GetIO().DisplaySize = ImVec2(1400.f, 1600.f);
-        for (float scale : {0.75f, 1.f, 1.5f, 2.f})
+        for (float scale : {0.60f, 0.75f, 1.f, 1.5f, 2.f})
             for (float textScale : {1.f, 1.6f})
                 for (float width : {280.f, 600.f})
                     for (bool accented : {false, true})
@@ -1033,7 +1239,7 @@ namespace
     {
         Harness ui;
         ImGui::GetIO().DisplaySize = ImVec2(1400.f, 1000.f);
-        for (float scale : {0.75f, 1.f, 1.5f, 2.f})
+        for (float scale : {0.60f, 0.75f, 1.f, 1.5f, 2.f})
             for (float textScale : {1.f, 1.5f, 1.6f})
             {
                 Gw2Ui::SetGlobalScale(scale);
@@ -1107,7 +1313,7 @@ namespace
     {
         Harness ui;
         ImGui::GetIO().DisplaySize = ImVec2(1500.f, 1500.f);
-        for (float scale : {0.75f, 1.f, 1.5f, 2.f})
+        for (float scale : {0.60f, 0.75f, 1.f, 1.5f, 2.f})
             for (float textScale : {1.f, 1.5f, 1.6f})
                 for (float bodyWidth : {280.f, 388.f, 420.f, 560.f})
                     for (bool requestedHalf : {false, true})
@@ -1156,7 +1362,7 @@ namespace
         Harness ui;
         ImGui::GetIO().DisplaySize = ImVec2(1400.f, 1500.f);
         ImGuiID ids[2] = {};
-        for (float scale : {0.75f, 1.f, 1.5f, 2.f})
+        for (float scale : {0.60f, 0.75f, 1.f, 1.5f, 2.f})
             for (float textScale : {1.f, 1.6f})
                 for (float width : {240.f, 600.f})
                     for (bool headerVisible : {false, true})
@@ -1280,6 +1486,12 @@ int main(int argc, char **argv)
         CheckWaypointChoice();
         CheckInputDuringOverlayChanges();
         CheckKeyAssignment();
+        CheckProfileBinding();
+        CheckZoom();
+        CheckOverlayRegions();
+        CheckPanelGrip();
+        CheckResizeActivity();
+        CheckWindowOrder();
         CheckOverlayRouting();
         CheckFrameworkTextTables();
         CheckChecklistControls();

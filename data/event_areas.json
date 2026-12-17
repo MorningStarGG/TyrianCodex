@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-10-11T17:54:21+00:00",
+  "generatedAt": "2026-12-17T02:11:44+00:00",
   "source": "https://api.guildwars2.com/v1/event_details.json?lang=en",
   "events": [
     {
@@ -96863,7 +96863,7 @@
       "radiusMeters": 384.4,
       "wikiTitle": "Maws of Torment",
       "wikiUrl": "https://wiki.guildwars2.com/wiki/Maws_of_Torment",
-      "description": "Maws of Torment is a meta event that takes place in The Ruptured Heart and The Ruination within The Desolation, and involves assisting the Order of Shadows to close three portals to the realm of the Forged, at the Western, Northern and Eastern Maw gates around the The Mouth of Torment."
+      "description": "Maws of Torment is a meta event that takes place in The Ruptured Heart and The Ruination within The Desolation, and involves assisting the Order of Shadows to close three Forged portals to the Realm of Torment, at the Western, Northern and Eastern Maw gates around the The Mouth of Torment."
     },
     {
       "eventId": "AFAB559A-6A34-41B6-917E-77321B4F8482",

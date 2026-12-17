@@ -111,6 +111,16 @@ namespace Gw2Ui
     void Label(const char *text, ImU32 color = IM_COL32(255, 255, 255, 255), bool stroke = false,
                ImFont *font = nullptr, float fontSize = 0.f, float weight = -1.f,
                TextShadow shadowMode = TextShadow::Outline, float shadowStrength = 1.f);
+    // The same measured bounds drive wrapping, leading icon, paint and link hit testing.
+    struct WrappedLabel
+    {
+        std::string text;
+        float width, height, size, icon, inset;
+    };
+    WrappedLabel MeasureWrappedLabel(std::string text, float width, float size, bool hasIcon);
+    bool DrawWrappedLabel(const char *id, ImVec2 topLeft, const WrappedLabel &label, const Texture_t *icon,
+                          bool interactive, const char *tooltip = nullptr);
+
     // Flowing, wrapped text. Width 0 respects the available content/card/cell bounds; measure and draw use
     // the same resolved font, then reserve exactly that height in ImGui's layout.
     void LabelWrapped(const char *text, ImU32 color = IM_COL32(255, 255, 255, 255), bool stroke = false,
@@ -132,6 +142,9 @@ namespace Gw2Ui
     // The resolved GW2 UI font (Menomonia when enabled, else Nexus's shared font) and the Nexus stock font, so
     // overlays can pick a face (the toasts' Menomonia/stock setting). Either may be null very early in startup.
     ImFont *UiFontResolved();
+    // Absolute screen pixels for renderers with their own layout scale.
+    struct FontPixels { ImFont *face; float size; };
+    FontPixels ResolveFontPixels(float px, bool italic = false);
     ImFont *StockFont();
 
     // Global screen-space UI scale. This is set once per frame from Config::uiScale and applies to Tyrian Codex
@@ -232,7 +245,9 @@ namespace Gw2Ui
     // adjusts *width by the mouse delta, clamped to [minW, maxW]. Returns true the frame the width changed (the
     // caller persists it + marks settingsDirty). `id` must be unique. A column divider is just a VSplitter on
     // that column's width; keep the sort/click target separate from this handle so a drag never triggers it.
-    bool VSplitter(const char *id, float x, float y, float height, float *width, float minW, float maxW);
+    // Optional active stays true throughout a drag, including frames without motion.
+    bool VSplitter(const char *id, float x, float y, float height, float *width, float minW, float maxW,
+                   bool *active = nullptr);
 
     // A draggable border BETWEEN two table columns (the column analog of VSplitter). The drag grows *leftW and
     // shrinks *rightW by the same amount so the pair's combined width is preserved -> the table total stays put
@@ -369,6 +384,26 @@ namespace Gw2Ui
     ImFont *Gw2Italic();
     int FontRevision();
 
+    // Sizes and bounds in screen pixels. A nonzero aspect locks the two axes together.
+    inline constexpr float ResizeGripSize = 22.f; // logical pixels reserved for the hit target
+    struct ResizeGrip
+    {
+        ImVec2 minimum, maximum;
+        bool left = false, top = false;
+        float aspect = 0.f;
+        ImVec2 anchor{};
+        bool centerX = false, centerY = false;
+        float margin = 0.f;
+    };
+    struct ResizeResult
+    {
+        ImVec2 size;
+        bool horizontal = false, vertical = false, reset = false;
+    };
+    ResizeResult CornerResize(const char *id, const ResizeGrip &grip);
+    void CancelResize(const char *window);
+    bool RaiseWindow();
+
     // Begin a GW2-framed tabbed window: draws frame + title bar + left tab sidebar + exit button, applies
     // the GW2 theme, then opens a child for the active tab's content. Returns true when open - the caller
     // then renders the active tab's content widgets and calls EndWindow(). Sets *open=false on close and
@@ -379,9 +414,10 @@ namespace Gw2Ui
     // restoreSize: force the window to *ioW/*ioH THIS frame (pass true on the open transition). When false the
     // window keeps its live size so a drag-resize works -- without this latch ImGui auto-fits to content on a
     // hot-reload (Cond_Appearing does not fire) and balloons to the max.
+    // Optional resizing reports a drag on this window's grip, including pauses before release.
     bool BeginWindow(const char *id, bool *open, const char *title, const char *subtitle,
                      const Tab *tabs, int tabCount, int *activeTab,
-                     float *ioW = nullptr, float *ioH = nullptr, bool restoreSize = false);
+                     float *ioW = nullptr, float *ioH = nullptr, bool restoreSize = false, bool *resizing = nullptr);
     void EndWindow();
 
     // Per-frame interaction ownership. Only the renderer touches these IDs.
@@ -398,6 +434,11 @@ namespace Gw2Ui
 
     // Pixel-coordinate windows supplied by overlays. Always pair with ImGui::End().
     bool BeginOverlay(const char *id, ImVec2 pos, ImVec2 size, ImGuiWindowFlags extra = 0);
+    enum class OverlayInput { Whole, Regions, Passive };
+    struct RegionHit { bool hovered = false, clicked = false, rightClicked = false; };
+    // Only Regions creates child hit windows. The parent owns all visuals and menus.
+    RegionHit OverlayRegion(const char *id, ImVec2 min, ImVec2 max, OverlayInput input);
+    void DismissOverlayPopup();
     // Inherit a non-interactive root across the whole child tree, including scroll areas.
     bool BeginChild(const char *id, ImVec2 size, bool border = false, ImGuiWindowFlags flags = 0);
     bool PointerBlocked(ImVec2 point);

@@ -1,9 +1,11 @@
 #include "ui/wiki/WikiStyleAdapter.h"
+#include "ui/wiki/WikiHtmlSanitizer.h"
+
+#include <litehtml/css_parser.h>
 
 #include <algorithm>
-#include <cctype>
+#include <string_view>
 #include <cmath>
-#include <cstdio>
 #include <string>
 
 namespace Wiki
@@ -12,12 +14,6 @@ namespace Wiki
     {
         struct Rgb { int r = 0, g = 0, b = 0; };
         struct Hsl { float h = 0.f, s = 0.f, l = 0.f; };
-
-        std::string Lower(std::string s)
-        {
-            for (char& c : s) c = (char)std::tolower((unsigned char)c);
-            return s;
-        }
 
         float Clamp01(float v) { return std::max(0.f, std::min(1.f, v)); }
 
@@ -63,111 +59,168 @@ namespace Wiki
             return Rgb{ (int)std::round(Clamp01(r) * 255.f), (int)std::round(Clamp01(g) * 255.f), (int)std::round(Clamp01(b) * 255.f) };
         }
 
-        int HexVal(char c)
+        using Color = litehtml::web_color;
+
+        Color Over(Color top, Color base)
         {
-            if (c >= '0' && c <= '9') return c - '0';
-            if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-            if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-            return -1;
+            const auto mix = [alpha = int(top.alpha)](int a, int b)
+            { return (a * alpha + b * (255 - alpha) + 127) / 255; };
+            return Color(mix(top.red, base.red), mix(top.green, base.green), mix(top.blue, base.blue));
         }
 
-        bool ParseHex(const std::string& s, size_t pos, size_t& len, Rgb& rgb)
+        float Luminance(Color c)
         {
-            if (pos >= s.size() || s[pos] != '#') return false;
-            size_t n = 0;
-            while (pos + 1 + n < s.size() && HexVal(s[pos + 1 + n]) >= 0 && n < 8) ++n;
-            if (n != 3 && n != 6) return false;
-            if (n == 3)
+            auto linear = [](float value)
             {
-                rgb.r = HexVal(s[pos + 1]) * 17;
-                rgb.g = HexVal(s[pos + 2]) * 17;
-                rgb.b = HexVal(s[pos + 3]) * 17;
+                const float v = value / 255.f;
+                return v <= 0.04045f ? v / 12.92f : std::pow((v + 0.055f) / 1.055f, 2.4f);
+            };
+            return 0.2126f * linear(c.red) + 0.7152f * linear(c.green) + 0.0722f * linear(c.blue);
+        }
+
+        Color WithLightness(Color c, float lightness)
+        {
+            auto hsl = ToHsl({c.red, c.green, c.blue});
+            hsl.l = lightness;
+            const auto rgb = FromHsl(hsl);
+            return Color(rgb.r, rgb.g, rgb.b, c.alpha);
+        }
+
+        // Already dark surfaces and legible foregrounds are fixed points. A hover change can
+        // recompute just one subtree, leaving the rest of our previous pass in place.
+        Color Surface(Color c, bool header)
+        {
+            if (c.alpha && Luminance(c) > 0.095f)
+                return WithLightness(c, header ? 0.17f : 0.13f);
+            return c;
+        }
+
+        Color Readable(Color text, Color surface)
+        {
+            if (!text.alpha || Contrast(text, surface) >= 4.5f)
+                return text;
+            text.alpha = 255;
+            for (float light : {0.68f, 0.76f, 0.84f, 0.92f})
+            {
+                const Color candidate = WithLightness(text, light);
+                if (Contrast(candidate, surface) >= 4.5f)
+                    return candidate;
             }
+            return litehtml::web_color::white;
+        }
+
+        // Keep standalone CSS icons. Only a box containing visible text needs a contrast check.
+        bool HasText(const litehtml::element &el)
+        {
+            if (el.is_text())
+                return !el.is_space();
+            if (el.css().get_display() == litehtml::display_none)
+                return false;
+            for (const auto &child : el.children())
+                if (HasText(*child))
+                    return true;
+            return false;
+        }
+
+        void Adapt(litehtml::element &el, Color surface)
+        {
+            auto &css = el.css_w();
+            auto &line = css.line_height_w().computed_value;
+            if (line > 0)
+                line = std::max(line, css.get_font_metrics().height);
+            if (el.is_text())
+                return;
+            const auto display = css.get_display();
+            if (display == litehtml::display_none)
+                return;
+            const std::string_view tag(el.get_tagName());
+            const auto &bg = css.get_bg();
+            const auto color = Surface(bg.m_color, tag == "th");
+            surface = Over(color, surface);
+
+            // Resolve every layer AFTER the cascade. A gradient is painted on top of
+            // background-color, even on plain divs, nested boxes and hover states.
+            bool removeArt = std::any_of(bg.m_image.begin(), bg.m_image.end(),
+                                         [](const auto &layer) { return !layer.is_empty(); }) && HasText(el);
+            if (removeArt && bg.m_image.size() == 1 && IsHeaderOverlay(bg.m_image.front().url))
+            {
+                const Color brightest = Over(Color(255, 255, 255, HeaderOverlayAlpha), surface);
+                if (Contrast(Color::white, brightest) >= 4.5f)
+                {
+                    surface = brightest;
+                    removeArt = false;
+                }
+            }
+            if (removeArt || color != bg.m_color)
+            {
+                auto adjusted = bg;
+                adjusted.m_color = color;
+                if (removeArt)
+                    adjusted.m_image.clear();
+                css.set_bg(adjusted);
+            }
+            css.set_color(Readable(css.get_color(), surface));
+            if (css.get_borders().is_visible())
+            {
+                auto borders = css.get_borders();
+                for (auto *side : {&borders.top, &borders.left, &borders.bottom, &borders.right})
+                    if (side->color.alpha && Luminance(side->color) > 0.45f)
+                        side->color = WithLightness(side->color, 0.4f);
+                css.set_borders(borders);
+            }
+            for (const auto &child : el.children())
+                Adapt(*child, surface);
+        }
+    }
+
+    float Contrast(litehtml::web_color text, litehtml::web_color background)
+    {
+        const float a = Luminance(Over(text, background)), b = Luminance(background);
+        return (std::max(a, b) + 0.05f) / (std::min(a, b) + 0.05f);
+    }
+
+    bool IsHeaderOverlay(const std::string &url)
+    {
+        return ResolveWikiUrl(url) == "https://wiki.guildwars2.com/images/c/cc/Infobox_header_overlay.png";
+    }
+
+    void AdaptDocument(litehtml::document &doc)
+    {
+        if (auto root = doc.root())
+            Adapt(*root, ArticleBackground);
+    }
+
+    bool IsIconAlignment(const std::string &style)
+    {
+        // Only replace a pure icon alignment style. Let the same CSS parser that
+        // renders the article handle case, whitespace and declaration order.
+        litehtml::raw_declaration::vector declarations;
+        litehtml::raw_rule::vector rules;
+        litehtml::css_parser(litehtml::normalize(style, litehtml::f_componentize))
+            .consume_style_block_contents(declarations, rules);
+        constexpr float maxAlignmentPx = 4.f;
+        bool relative = false, baseline = false;
+        for (const auto &decl : declarations)
+        {
+            if (decl.value.size() != 1)
+                return false;
+            const auto &value = decl.value.front();
+            const auto name = litehtml::lowcase(decl.name);
+            if (name == "position" && value.ident() == "relative")
+                relative = true;
+            else if ((name == "bottom" || name == "right" || name == "left") &&
+                     value.type == litehtml::DIMENSION && litehtml::lowcase(value.unit) == "px" &&
+                     std::fabs(value.n.number) <= maxAlignmentPx)
+                baseline |= name == "bottom";
             else
-            {
-                rgb.r = HexVal(s[pos + 1]) * 16 + HexVal(s[pos + 2]);
-                rgb.g = HexVal(s[pos + 3]) * 16 + HexVal(s[pos + 4]);
-                rgb.b = HexVal(s[pos + 5]) * 16 + HexVal(s[pos + 6]);
-            }
-            len = n + 1;
-            return true;
+                return false;
         }
-
-        std::string Hex(Rgb rgb)
-        {
-            char b[16];
-            std::snprintf(b, sizeof(b), "#%02X%02X%02X", rgb.r, rgb.g, rgb.b);
-            return b;
-        }
-
-        enum class Role { Text, Background, Border, Other };
-
-        Rgb AdaptColor(Rgb in, Role role)
-        {
-            Hsl h = ToHsl(in);
-            if (role == Role::Background)
-            {
-                const float hueBoost = h.s > 0.12f ? 0.04f : 0.f;
-                h.s = Clamp01(h.s * 0.75f + 0.05f);
-                h.l = Clamp01(0.13f + hueBoost + h.s * 0.08f);
-            }
-            else if (role == Role::Border)
-            {
-                h.s = Clamp01(h.s * 0.75f + 0.10f);
-                h.l = Clamp01(0.30f + h.s * 0.05f);
-            }
-            else if (role == Role::Text)
-            {
-                if (h.l < 0.45f) h.l = 0.68f;
-                if (h.s > 0.10f) h.s = Clamp01(h.s * 1.05f + 0.10f);
-            }
-            return FromHsl(h);
-        }
-
-        Role PropertyRole(const std::string& css, size_t colorPos)
-        {
-            size_t colon = css.rfind(':', colorPos);
-            size_t brace = css.rfind('{', colorPos);
-            size_t semi = css.rfind(';', colorPos);
-            if (colon == std::string::npos || (brace != std::string::npos && colon < brace) ||
-                (semi != std::string::npos && colon < semi))
-                return Role::Other;
-            size_t start = (brace == std::string::npos) ? 0 : brace + 1;
-            if (semi != std::string::npos && semi > start) start = semi + 1;
-            std::string prop = Lower(css.substr(start, colon - start));
-            prop.erase(std::remove_if(prop.begin(), prop.end(), [](char c) { return std::isspace((unsigned char)c); }), prop.end());
-            if (prop.find("background") != std::string::npos) return Role::Background;
-            if (prop.find("border") != std::string::npos || prop.find("outline") != std::string::npos) return Role::Border;
-            if (prop == "color") return Role::Text;
-            return Role::Other;
-        }
-
-        std::string AdaptCssColors(const std::string& css)
-        {
-            std::string out;
-            out.reserve(css.size());
-            for (size_t i = 0; i < css.size();)
-            {
-                Rgb rgb;
-                size_t len = 0;
-                if (ParseHex(css, i, len, rgb))
-                {
-                    const Role role = PropertyRole(css, i);
-                    out += Hex(AdaptColor(rgb, role));
-                    i += len;
-                }
-                else
-                {
-                    out.push_back(css[i++]);
-                }
-            }
-            return out;
-        }
+        return relative && baseline && rules.empty();
     }
 
     std::string BuildTyrianWikiCss(const std::string& wikiCss)
     {
-        std::string css = AdaptCssColors(wikiCss);
+        std::string css = wikiCss;
         css += R"CSS(
 html, body, .mw-parser-output, .tc-wiki-doc {
   color: #E8DDC6;
@@ -176,7 +229,14 @@ html, body, .mw-parser-output, .tc-wiki-doc {
   font-size: 17px;
   line-height: 1.45;
 }
-.tc-wiki-doc { padding: 0 8px 28px 0; }
+/* Keep the inset inside the viewport. The UA body margins increase the scroll area. */
+html, body { margin: 0; padding: 0; }
+.tc-wiki-doc { padding: 8px 8px 28px; }
+.tc-wiki-doc div.infobox, .tc-wiki-doc div.recipe-box {
+  float: none;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+}
 .tc-wiki-doc h1 { display: none; }
 a, a:link, a:visited { color: #67AFFF; text-decoration: none; }
 a:hover { color: #9CCBFF; text-decoration: underline; }
@@ -198,12 +258,13 @@ table, .table, .wikitable {
   box-sizing: border-box;
 }
 .tc-wiki-doc table { max-width: 100%; box-sizing: border-box; }
+/* Keep litehtml's inherited alignment. Row groups default to middle. */
 td, th {
   border: 1px solid rgba(169, 139, 82, 0.38);
   padding: 5px 7px;
-  vertical-align: top;
 }
-th { font-weight: bold; color: #F5E6B4; }
+tr:nth-child(even) { background-color: rgba(48, 44, 37, 0.55); }
+th { font-weight: bold; color: #F5E6B4; background-color: #393129; }
 table, td, th, li, p, small {
   line-height: 1.35;
 }
@@ -221,65 +282,12 @@ table, td, th, li, p, small {
   font-size: 15px;
   line-height: 1.35;
 }
-.infobox, .recipe-box, .tc-wiki-rail-fallback {
+.infobox, .recipe-box {
   width: 100%;
   max-width: 100%;
   box-sizing: border-box;
   background-color: rgba(20, 20, 18, 0.50);
   border: 1px solid rgba(169, 139, 82, 0.42);
-}
-.tc-wiki-rail-doc {
-  width: 100%;
-  padding: 0;
-  margin: 0;
-}
-.tc-wiki-rail-doc .infobox,
-.tc-wiki-rail-doc .recipe-box,
-.tc-wiki-rail-doc .tc-wiki-rail-fallback,
-.tc-wiki-rail-doc .floatright,
-.tc-wiki-rail-doc .tright {
-  float: none;
-  clear: none;
-  width: 100%;
-  min-width: 100%;
-  max-width: 100%;
-  box-sizing: border-box;
-  margin-left: auto;
-  margin-right: auto;
-}
-.tc-wiki-rail-doc table.infobox,
-.tc-wiki-rail-doc table.recipe-box {
-  width: 100%;
-  min-width: 100%;
-  max-width: 100%;
-  box-sizing: border-box;
-}
-.tc-wiki-rail-doc .infobox,
-.tc-wiki-rail-doc .recipe-box,
-.tc-wiki-rail-doc .tc-wiki-rail-fallback {
-  margin-top: 0;
-  margin-bottom: 10px;
-}
-.tc-wiki-rail-fallback h2 {
-  margin: 0;
-  padding: 8px 10px;
-  border-bottom: 1px solid rgba(169, 139, 82, 0.34);
-  text-align: center;
-}
-.tc-wiki-rail-banner {
-  margin: 0 0 10px 0;
-  padding: 0;
-}
-.tc-wiki-rail-image {
-  padding: 8px;
-  text-align: center;
-}
-.tc-wiki-rail-image img {
-  display: block;
-  max-width: 100%;
-  max-height: 120px;
-  height: auto;
-  margin: 0 auto;
 }
 .tc-wiki-doc div.infobox .wrapper,
 .tc-wiki-doc div.recipe-box .wrapper {
@@ -352,6 +360,18 @@ table, td, th, li, p, small {
   white-space: nowrap;
   cursor: pointer;
 }
+.tc-wiki-doc .tc-cost {
+  display: block;
+  text-align: right;
+}
+.tc-wiki-doc .tc-cost-part {
+  display: block;
+  white-space: nowrap;
+}
+.tc-wiki-doc .tc-cost-part .price { white-space: nowrap; }
+.tc-wiki-doc .tc-inline-icon img, .tc-wiki-doc .tc-cost-part img {
+  vertical-align: middle;
+}
 .infobox img, .recipe-box img, .floatright img, .thumb img, .gallery img {
   max-width: 100%;
   height: auto;
@@ -376,6 +396,7 @@ li.gallerybox {
 }
 div.gallerytext { font-size: 15px; color: #D9CFAF; text-align: center; }
 .inline-icon, .item-icon.small, .item-icon.medium { display: inline-block; vertical-align: middle; }
+.tc-wiki-doc .inline-icon img { position: static; bottom: auto; vertical-align: middle; }
 .inline-icon img, .item-icon.small img { width: 20px; height: 20px; }
 .item-icon.medium img { width: 35px; height: 35px; }
 .tc-unsupported-widget {

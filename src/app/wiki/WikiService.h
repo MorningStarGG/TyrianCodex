@@ -3,6 +3,8 @@
 #include <atomic>
 #include <condition_variable>
 #include <functional>
+#include <cstdint>
+#include <memory>
 #include <mutex>
 #include <queue>
 #include <string>
@@ -25,7 +27,6 @@ namespace Wiki
         std::string canonicalUrl;
         std::string html;
         std::string css;
-        std::string error;
         std::vector<Section> sections;
         long long revid = 0;
         bool fromCache = false;
@@ -47,6 +48,29 @@ namespace Wiki
     // the service and the sanitizer (was duplicated in each).
     std::string DecodeHtmlEntities(const std::string& s);
 
+    struct Destination
+    {
+        std::string title;
+        std::string fragment;
+    };
+    bool IsArticleUrl(const std::string &input);
+    Destination ParseDestination(std::string input);
+
+    enum class RequestStatus { Loading, Success, Failure, Cancelled };
+    // Only the render thread touches results. Moving a tab preserves its requests.
+    // Dropping the last owner cancels delivery, including an already queued completion.
+    struct RequestState
+    {
+        uint64_t id = 0;
+        RequestStatus status = RequestStatus::Loading;
+        std::string error;
+        void Cancel() { status = RequestStatus::Cancelled; }
+        bool Loading() const { return status == RequestStatus::Loading; }
+    };
+    template<class T> struct Request : RequestState { T value; };
+    using PageRequest = std::shared_ptr<Request<Page>>;
+    using SearchRequest = std::shared_ptr<Request<std::vector<SearchResult>>>;
+
     class Service
     {
     public:
@@ -54,18 +78,10 @@ namespace Wiki
         void Shutdown();
         void Pump();
 
-        void OpenPage(const std::string& titleOrUrl, bool forceRefresh = false);
-        void Search(const std::string& query);
-        void Refresh();
-
+        // Accept a parsed title. URL decoding belongs exclusively to ParseDestination.
+        PageRequest OpenPage(const std::string &title, bool forceRefresh = false);
+        SearchRequest Search(const std::string &query, bool refresh = false);
         bool IsReady() const { return m_ready; }
-        bool IsLoadingPage() const { return m_pageLoading; }
-        bool IsSearching() const { return m_searchLoading; }
-        const Page& CurrentPage() const { return m_page; }
-        const std::vector<SearchResult>& SearchResults() const { return m_searchResults; }
-        const std::string& SearchResultQuery() const { return m_searchResultQuery; }
-        const std::string& SearchLoadingQuery() const { return m_searchLoadingQuery; }
-        const std::string& SearchError() const { return m_searchError; }
 
         const std::vector<std::string>& History() const { return m_history; }
         const std::vector<std::string>& Bookmarks() const { return m_bookmarks; }
@@ -78,15 +94,15 @@ namespace Wiki
         bool LoadOpenTabs(std::vector<std::string>& titles, int& active);
 
     private:
-        struct PageResult { Page page; bool ok = false; };
-        struct SearchJobResult { std::string query; std::vector<SearchResult> results; std::string error; };
+        template<class T, class Worker>
+        std::shared_ptr<Request<T>> Start(Worker worker);
 
         void Enqueue(std::function<void()> job);
         void Post(std::function<void()> done);
         void WorkerLoop();
 
-        PageResult LoadPageWorker(std::string titleOrUrl, bool forceRefresh);
-        SearchJobResult SearchWorker(std::string query);
+        Page LoadPageWorker(const std::string &title, bool forceRefresh);
+        std::vector<SearchResult> SearchWorker(const std::string &query, bool refresh);
         std::string LoadCssWorker(bool forceRefresh);
 
         void LoadLists();
@@ -95,8 +111,8 @@ namespace Wiki
 
         std::string m_cacheDir;   // pages/search/css caches (safe to clear)
         std::string m_dataDir;    // addon root -- persistent user data (bookmarks/history/recent), NOT cache
-        std::string m_currentRequestTitle;
-        std::string m_currentSearchQuery;   // render-thread echo guard: drop stale search completions
+        uint64_t m_nextId = 1;
+        std::vector<std::weak_ptr<RequestState>> m_pending; // render thread only
         bool m_listsDirty = false;          // recent/history/bookmarks changed; flushed once in Pump()
 
         std::thread m_worker;
@@ -107,13 +123,6 @@ namespace Wiki
         std::atomic<bool> m_running{ false };
 
         bool m_ready = false;
-        bool m_pageLoading = false;
-        bool m_searchLoading = false;
-        Page m_page;
-        std::vector<SearchResult> m_searchResults;
-        std::string m_searchResultQuery;
-        std::string m_searchLoadingQuery;
-        std::string m_searchError;
         std::vector<std::string> m_history;
         std::vector<std::string> m_bookmarks;
     };

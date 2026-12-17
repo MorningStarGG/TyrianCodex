@@ -1,6 +1,6 @@
 {
   "schemaVersion": 5,
-  "generatedAt": "2026-10-11T17:54:21+00:00",
+  "generatedAt": "2026-12-17T02:11:44+00:00",
   "zone": {
     "mapId": 54,
     "name": "Brisban Wildlands",
@@ -2490,7 +2490,7 @@
         0
       ],
       "trailIndex": 2499,
-      "wikiText": "The Tangle Root Outpost is a point of interest within Tangle Root. A group of seraph settled a camp there to chase a group of copper smugglers that are rumoured to be hiding in Dry Top.",
+      "wikiText": "The Tangle Root Outpost is a point of interest within Tangle Root. A group of Seraph settled a camp there to chase a group of copper smugglers that are rumoured to be hiding in Dry Top.",
       "waypointChatLink": "[&BGQAAAA=]"
     }
   ],

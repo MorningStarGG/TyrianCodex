@@ -1,5 +1,6 @@
 #pragma once
 #include <array>
+#include "ui/gw2ui/Scale.h"
 #include <map>
 #include <string>
 #include <vector>
@@ -7,6 +8,7 @@
 struct InfoBarConfig
 {
     bool enabled = false;     // per-bar toggle; Config::infoEnabled is the profile-level master
+    int interaction = 0;      // Standard, Click through gaps, Full click-through
     int edge = 1;             // 0 Top, 1 Bottom
     int widthPct = 100;       // width as a percentage of the screen (100 = full width)
     float offsetX = 0.f;      // horizontal nudge from centered position, px
@@ -120,6 +122,7 @@ struct Config
     float settingsWindowH = 705.f;
 
     // Wiki reader
+    Gw2Ui::Scale::Inherited wikiZoom;
     bool wikiConfirmExternal = true; // confirm before leaving to an external link in the browser
     float wikiWindowW = 1280.f;      // saved wiki reader window size (free aspect)
     float wikiWindowH = 760.f;
@@ -260,6 +263,8 @@ struct Config
     bool dashEnabled = true;           // show the edge handle
     int dashEdge = 2;                  // 0 Top,1 Bottom,2 Left,3 Right
     float dashPos = 0.5f;              // 0..1 position along the edge
+    bool dashAutoHeight = true;
+    float dashHeight = 600.f; // preferred manual height in logical pixels
     float dashWidth = 600.f;           // slide-out panel width, px (clamp 300..600; resizable via the corner grip)
     float dashTextScale = 1.50f;       // panel text size multiplier (1.0..1.6); scales all widget text + rows
     bool dashLocked = false;           // lock the handle position + panel resize (handle still toggles open/close)
@@ -322,6 +327,7 @@ struct Config
     // Info Panel data bars. Per character via the Info ConfigProfileFamily (owner Info). infoEnabled is the
     // profile-level master toggle; each InfoBarConfig has its own enabled state, placement, texts, and options.
     bool infoEnabled = true;
+    int infoOverride = 0; // Alt, Ctrl, Shift, Disabled
     std::array<InfoBarConfig, 5> infoBars;
 
     // Markers (in-world objective icons)

@@ -29,6 +29,7 @@
 #include <windows.h>
 #include <algorithm>
 #include <cmath>
+#include <cfloat>
 #include <cstring>
 #include <cstdio>
 #include <cctype>
@@ -145,31 +146,7 @@ static Setting SStr(int sec, const char *k, const char *n, const char *s, char *
 static const char *kWvwCurModeNames[] = {"Map + data", "Map only", "Data only"};
 static const char *kWvwMapModeNames[] = {"Off", "Data only", "Map only", "Map + data"};
 static const char *kTopBottomNames[] = {"Top", "Bottom"}; // HUD dock edge
-static const char *kUiScaleNames[] = {
-    "75%", "80%", "85%", "90%", "95%", "100%", "105%", "110%", "115%", "120%", "125%", "130%", "135%",
-    "140%", "145%", "150%", "155%", "160%", "165%", "170%", "175%", "180%", "185%", "190%", "195%", "200%"};
-static constexpr float kUiScaleMin = 0.75f;
-static constexpr float kUiScaleMax = 2.0f;
-static constexpr float kUiScaleStep = 0.05f;
-static constexpr int kUiScaleCount = static_cast<int>(sizeof(kUiScaleNames) / sizeof(kUiScaleNames[0]));
-
-static int UiScaleIndex(float value)
-{
-    const float clamped = std::clamp(value, kUiScaleMin, kUiScaleMax);
-    const int index = static_cast<int>(std::lround((clamped - kUiScaleMin) / kUiScaleStep));
-    return std::clamp(index, 0, kUiScaleCount - 1);
-}
-
-static float UiScaleValue(int index)
-{
-    index = std::clamp(index, 0, kUiScaleCount - 1);
-    return std::round((kUiScaleMin + static_cast<float>(index) * kUiScaleStep) * 100.f) / 100.f;
-}
-
-static float SnapUiScale(float value)
-{
-    return UiScaleValue(UiScaleIndex(value));
-}
+static const char *kOverrideNames[] = {"Alt", "Ctrl", "Shift", "Disabled"};
 
 // Rebuilt fresh each call (by value) rather than cached in a function-static: the addresses now point into
 // app.config, which is delete'd + new'd on a hot-reload, so a cached table would dangle. Rebuilding the
@@ -189,7 +166,7 @@ std::vector<Setting> Settings(App &app)
         SBool(SEC_GENERAL, "craftShopByItem", "Crafting: shopping list grouped by item", "crafting cart shopping list flat grouped by item per output materials", &app.config.craftShopByItem, GeneralBehaviorId, GeneralBehaviorName),
         SBool(SEC_GENERAL, "craftStepsByItem", "Crafting: steps grouped by item", "crafting cart steps build order flat grouped by item per output", &app.config.craftStepsByItem, GeneralBehaviorId, GeneralBehaviorName),
         SBool(SEC_GENERAL, "useGw2Font", "Use GW2 font (Menomonia)", "font gw2 menomonia typeface text readable game", &app.config.useGw2Font, GeneralTextId, GeneralTextName),
-        SFloat(SEC_GENERAL, "uiScale", "Global UI scale", "global ui scale interface size bigger smaller readable all windows hud dashboard", &app.config.uiScale, 0.75f, 2.0f, "%.2f", GeneralTextId, GeneralTextName),
+        SFloat(SEC_GENERAL, "uiScale", "Global UI scale", "global ui scale interface size bigger smaller readable all windows hud dashboard", &app.config.uiScale, Gw2Ui::Scale::Value(0), Gw2Ui::Scale::Value(Gw2Ui::Scale::Count - 1), "%.2f", GeneralTextId, GeneralTextName),
         SEnum(SEC_GENERAL, "tooltipFontSize", "Tooltip text size", "tooltip hover text size font bigger larger readable", &app.config.tooltipFontSize, kFontSizeNames, kFontSizeCount, GeneralTextId, GeneralTextName),
         SFloat(SEC_GENERAL, "atlasTextScale", "Atlas text scale", "atlas search location database text size scale font bigger larger readable", &app.config.atlasTextScale, 0.8f, 1.6f, "%.2f", GeneralTextId, GeneralTextName),
 
@@ -410,6 +387,8 @@ std::vector<Setting> Settings(App &app)
         SEnum(SEC_DASHBOARD, "dashEdge", "Dock edge", "dashboard edge dock top bottom left right side", &app.config.dashEdge, kDashEdgeNames, 4, DashboardPanelId, DashboardPanelName),
         SFloat(SEC_DASHBOARD, "dashPos", "Position along edge", "dashboard position along edge slide handle place", &app.config.dashPos, 0.f, 1.f, "%.2f", DashboardPanelId, DashboardPanelName),
         SFloat(SEC_DASHBOARD, "dashWidth", "Panel width (px)", "dashboard panel width size wide narrow resize", &app.config.dashWidth, 300.f, 600.f, "%.0f", DashboardPanelId, DashboardPanelName),
+        SBool(SEC_DASHBOARD, "dashAutoHeight", "Automatic height", "dashboard panel auto resize height fit", &app.config.dashAutoHeight, DashboardPanelId, DashboardPanelName),
+        SFloat(SEC_DASHBOARD, "dashHeight", "Panel height (px)", "dashboard panel height size tall vertical resize", &app.config.dashHeight, Dashboard::MinHeight, FLT_MAX, "%.0f", DashboardPanelId, DashboardPanelName),
         SFloat(SEC_DASHBOARD, "dashTextScale", "Text size", "dashboard text size scale font bigger larger readable", &app.config.dashTextScale, 1.0f, 1.6f, "%.2f", DashboardPanelId, DashboardPanelName),
         SBool(SEC_DASHBOARD, "dashLocked", "Lock position & size", "dashboard lock handle position move drag resize size locked fixed", &app.config.dashLocked, DashboardPanelId, DashboardPanelName),
         SBool(SEC_DASHBOARD, "dashAutoHideHoverOff", "Auto-hide when cursor leaves", "dashboard auto hide collapse close cursor mouse leave hover off", &app.config.dashAutoHideHoverOff, DashboardPanelId, DashboardPanelName),
@@ -433,9 +412,12 @@ std::vector<Setting> Settings(App &app)
 
         // Info Panel master toggle. Per-bar placement, text layout, and per-text options are structured and edited
         // in InfoPanel::DrawSettings because there are up to five independently configured bars.
+        SEnum(SEC_INFO, "infoOverride", "Hold for full interaction", "info panel bars override modifier click through gaps alt ctrl shift", &app.config.infoOverride, kOverrideNames, 4),
         SBool(SEC_INFO, "infoEnabled", "Enable Info Panel", "info panel data bar text hud enable show on off", &app.config.infoEnabled),
 
         // Wiki -- the in-overlay GW2 Wiki reader window.
+        SBool(SEC_WIKI, "wikiInheritScale", "Follow global UI scale", "wiki zoom inherit follow sync", &app.config.wikiZoom.follow),
+        SFloat(SEC_WIKI, "wikiContentScale", "Wiki content scale", "wiki article zoom text size independent", &app.config.wikiZoom.independent, Gw2Ui::Scale::Value(0), Gw2Ui::Scale::Value(Gw2Ui::Scale::Count - 1), "%.2f"),
         SBool(SEC_WIKI, "wikiConfirmExternal", "Confirm before opening external links", "wiki external link confirm browser leave open safety prompt", &app.config.wikiConfirmExternal),
 
         // Account / API -- the GW2 API key (additive: enables character level, story auto-check, map names).
@@ -486,6 +468,11 @@ static const char *SettingDesc(const char *key)
         {"craftSubComponents", "In the crafting cart, expand intermediate components into their own recipes (craft them) instead of buying the intermediates outright."},
         {"craftShopByItem", "Crafting-cart shopping list layout: group the materials under each output item instead of one flat combined list."},
         {"craftStepsByItem", "Crafting-cart build-order layout: group the craft steps under each output item instead of one flat combined order."},
+        {"wikiInheritScale", "Match article zoom to the global UI scale. Turn this off to restore your previous wiki zoom."},
+        {"wikiContentScale", "Choosing a percentage sets an independent zoom for articles, tables, infoboxes and Contents."},
+        {"infoOverride", "Hold this key to interact with the entire bar, including its empty space, in either click-through mode."},
+        {"dashAutoHeight", "Fit the panel to its widgets. Drag vertically for manual height or double-click the grip to restore automatic height."},
+        {"dashHeight", "Manual height in logical pixels. The panel fits within 80% of your screen height."},
         {"uiScale", "Global size multiplier for Tyrian Codex screen UI, chosen in 5% steps. Existing panel, dashboard, arrow, tooltip, and banner size settings still fine-tune on top of this."},
         {"atlasTextScale", "Text + row size for the Atlas search / location browser only. Raise it for a more readable list."},
         {"wikiConfirmExternal", "Ask for confirmation before the in-overlay Wiki opens a link that leaves the wiki (an external website in your browser)."},
@@ -767,7 +754,7 @@ bool NormalizeKeybinds(App &app, const char *preferredKey)
 // Render one setting with the right GW2 control for its type. Non-bool/keybind rows put the name on the
 // LEFT and align the control at a column, a "##" id suppresses the control's
 // own label so the name we drew is the only one. The whole row is grouped so a hover shows its description.
-bool DrawSetting(const Setting &s, float labelCol) // returns true the frame the value changes (drives the auto-save)
+bool DrawSetting(App &app, const Setting &s, float labelCol) // returns true the frame the value changes (drives the auto-save)
 {
     char id[96];
     std::snprintf(id, sizeof(id), "##%s", s.name);
@@ -791,23 +778,39 @@ bool DrawSetting(const Setting &s, float labelCol) // returns true the frame the
     {
     case SKind::Bool:
         changed = Gw2Ui::Checkbox(s.name, s.vb);
+        if (changed && s.vb == &app.config.wikiZoom.follow)
+            app.config.wikiZoom.Follow(*s.vb, app.config.uiScale);
+        if (changed && s.vb == &app.config.dashAutoHeight && !*s.vb)
+            app.config.dashHeight = Dashboard::AutomaticHeight();
+
         break;
     case SKind::Float:
         Gw2Ui::Label(s.name);
         placeControl();
-        if (s.vf && s.key && std::strcmp(s.key, "uiScale") == 0)
+        if (s.vf == &app.config.uiScale || s.vf == &app.config.wikiZoom.independent)
         {
-            int selected = UiScaleIndex(*s.vf);
-            const float snapped = UiScaleValue(selected);
-            if (std::fabs(*s.vf - snapped) > 0.001f)
+            namespace Scale = Gw2Ui::Scale;
+            const bool wiki = s.vf == &app.config.wikiZoom.independent;
+            int selected = Scale::Index(wiki ? app.config.wikiZoom.Effective(app.config.uiScale) : app.config.uiScale);
+            if (Gw2Ui::DropdownPx(id, Scale::Labels(), Scale::Count, &selected, fitControlW(150.f)))
             {
-                *s.vf = snapped;
+                if (wiki)
+                    app.config.wikiZoom.Set(Scale::Value(selected));
+                else
+                    app.config.uiScale = Scale::Value(selected);
                 changed = true;
             }
-            if (Gw2Ui::DropdownPx(id, kUiScaleNames, kUiScaleCount, &selected, fitControlW(150.f)))
+        }
+        else if (s.vf == &app.config.dashHeight)
+        {
+            const float limit = Dashboard::HeightLimit(ImGui::GetIO().DisplaySize.y, ui);
+            if (app.config.dashAutoHeight || limit <= Dashboard::MinHeight)
+                Gw2Ui::Label(app.config.dashAutoHeight ? "Automatic" : "Screen limit", Gw2Ui::kTextDim);
+            else
             {
-                *s.vf = UiScaleValue(selected);
-                changed = true;
+                float displayed = std::clamp(*s.vf, Dashboard::MinHeight, limit);
+                if ((changed = Gw2Ui::Slider(id, &displayed, Dashboard::MinHeight, limit, s.ffmt)))
+                    *s.vf = displayed;
             }
         }
         else
@@ -908,7 +911,7 @@ void SaveSettings(App &app)
     j["viewerH"] = app.config.viewerH;
     j["settingsWindowW"] = app.config.settingsWindowW; // internal: saved main shell size (resizable, aspect-locked)
     j["settingsWindowH"] = app.config.settingsWindowH;
-    j["wikiWindowW"] = app.config.wikiWindowW; // internal: saved wiki reader window size (free aspect)
+    j["wikiWindowW"] = app.config.wikiWindowW; // internal: saved wiki reader window size
     j["wikiWindowH"] = app.config.wikiWindowH;
     j["wikiRailW"] = app.config.wikiRailW;             // internal: saved wiki rail (infobox + Contents) width
     j["viewerStylePrev"] = app.config.viewerStylePrev; // internal: last non-None panel style (tray icon / Viewer>None restore)
@@ -1006,7 +1009,8 @@ void LoadSettings(App &app)
         { /* malformed value -> keep the default */
         }
     }
-    app.config.uiScale = SnapUiScale(app.config.uiScale);
+    app.config.uiScale = Gw2Ui::Scale::Snap(app.config.uiScale);
+    app.config.wikiZoom.Normalize(app.config.uiScale);
     if (auto it = j.find("arrowPosX"); it != j.end() && it->is_number())
         app.config.arrowPosX = it->get<float>();
     if (auto it = j.find("arrowPosY"); it != j.end() && it->is_number())
@@ -1017,22 +1021,22 @@ void LoadSettings(App &app)
         app.config.viewerW = it->get<float>();
     if (auto it = j.find("viewerH"); it != j.end() && it->is_number())
         app.config.viewerH = it->get<float>();
-    // Main shell size: clamp to [default .. 2x] and re-derive height from the locked aspect so a corrupt
-    // value (or a future default change) can never wedge the window off-screen or off-aspect.
-    if (auto it = j.find("settingsWindowW"); it != j.end() && it->is_number())
+    // These are physical pixels. The shared window and splitter controls apply their current
+    // screen, aspect and scale limits when drawn. A fixed minimum here loses small saved sizes.
+    auto restoreExtent = [&](const char *key, float &value)
     {
-        constexpr float kDefW = 902.f, kAspect = 902.f / 705.f;
-        float w = std::clamp(it->get<float>(), kDefW, kDefW * 2.f);
-        app.config.settingsWindowW = w;
-        app.config.settingsWindowH = w / kAspect;
-    }
-    // Wiki reader geometry is free-aspect (min ~720x520); clamp defensively against a corrupt value.
-    if (auto it = j.find("wikiWindowW"); it != j.end() && it->is_number())
-        app.config.wikiWindowW = std::clamp(it->get<float>(), 720.f, 4000.f);
-    if (auto it = j.find("wikiWindowH"); it != j.end() && it->is_number())
-        app.config.wikiWindowH = std::clamp(it->get<float>(), 520.f, 4000.f);
-    if (auto it = j.find("wikiRailW"); it != j.end() && it->is_number())
-        app.config.wikiRailW = std::clamp(it->get<float>(), 250.f, 1200.f);
+        if (auto it = j.find(key); it != j.end() && it->is_number())
+        {
+            const float extent = it->get<float>();
+            if (std::isfinite(extent) && extent > 0.f)
+                value = extent;
+        }
+    };
+    restoreExtent("settingsWindowW", app.config.settingsWindowW);
+    restoreExtent("settingsWindowH", app.config.settingsWindowH);
+    restoreExtent("wikiWindowW", app.config.wikiWindowW);
+    restoreExtent("wikiWindowH", app.config.wikiWindowH);
+    restoreExtent("wikiRailW", app.config.wikiRailW);
     if (auto it = j.find("viewerStylePrev"); it != j.end() && it->is_number())
         app.config.viewerStylePrev = it->get<int>();
     if (auto it = j.find("itemsView"); it != j.end() && it->is_number_integer())

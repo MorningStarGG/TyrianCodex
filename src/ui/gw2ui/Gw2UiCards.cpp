@@ -299,9 +299,11 @@ Gw2Ui::ColumnLayout Gw2Ui::MeasureColumns(int count, float minimumWidth, float g
     IM_ASSERT(count > 0);
     const float scale = GlobalScale();
     const float spacing = std::max(0.f, gap) * scale;
-    const float columnWidth = (ContentWidth(width) - (count - 1) * spacing) / count;
-    return {std::max(0.f, columnWidth), spacing,
-            columnWidth > 0.f && columnWidth >= std::max(0.f, minimumWidth) * scale};
+    const float available = ContentWidth(width);
+    const float columnWidth = (available - (count - 1) * spacing) / count;
+    // Compare pixel extents. Fractional scales lose precision in ImGui's right-minus-left measurement.
+    const float required = (count * std::max(0.f, minimumWidth) + (count - 1) * std::max(0.f, gap)) * scale;
+    return {std::max(0.f, columnWidth), spacing, columnWidth > 0.f && std::round(available) >= std::round(required)};
 }
 
 void Gw2Ui::SameLineRightCluster(float clusterW, float gap)

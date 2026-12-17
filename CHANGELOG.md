@@ -1,17 +1,32 @@
 # Changelog
 
-## 1.2.0.1
+## 1.3.0.0
+
+### Added
+
+- The **Wiki** now has its own zoom controls. Use **−** or **+** to change the size of articles, tables, infoboxes and Contents. Click the percentage for 100%. The **⇄** button follows the global UI scale when lit and restores your last independent zoom when turned off.
+- The **Dashboard** can now be resized vertically. Drag a corner up or down to set the height. Double-click the grip to fit the widgets again. Dragging sideways alone keeps automatic height on.
+- Each **Info Panel** bar now offers **Click through gaps** and **Full click-through**. Hold Alt to interact with a bar temporarily, or choose Ctrl, Shift or Disabled in the Info Panel settings.
 
 ### Fixed
 
 - Fixed **Show on Map** sometimes opening the map without panning to the objective. The addon waits for the map to settle and checks that it responds before starting a full pan.
 - **Show on Map** can pan while the cursor stays over the guide. It waits for other windows, menus, and text fields to release input. Changing maps or characters, losing focus, or taking over the map cancels pending input.
 - Switching waypoint choices now updates the destination and its confirmation together. **Show target** only highlights the destination. **Travel** checks the selected waypoint again before opening the game's confirmation.
-- Corrected the clickable bounds of overlay bars and cleared stale menu, drag, and key assignment state. Changing Info Panel settings keeps the whole bar clickable, including transparent areas.
+- Corrected the clickable bounds of overlay bars and cleared stale menu, drag, and key assignment state. In **Standard** mode the whole bar stays clickable, including transparent areas.
+- Improved text contrast in **Wiki** tables, including shaded rows, nested tables and links. Wide tables can be scrolled horizontally.
+- Fixed **Wiki** tables collapsing into overlapping text when zooming or resizing the reader, including the vendor tables on **Spirit Shard**. Text rewraps while you drag the window or sidebar divider.
+- Fixed **Wiki** currency icons drifting into headers or other rows, including on **Mystic Clover**. Each cost now has its own line with the amount beside its icon. Additional costs keep their plus signs, and gold, silver and copper stay together on one line.
+- **Wiki** tables now center cell contents vertically by default, keeping item names, icons and notes aligned beside multi-line costs and ingredient lists.
+- Fixed white backgrounds behind **Wiki** recipes and other text panels, including both **Mystic Clover** recipes. Icons and dark header textures remain visible. Articles adjust when images finish loading.
+- Restored crafting discipline names, levels, coin denominations and expandable **Collections** links in the **Wiki** sidebar. Fixed item chat links copied from the wiki.
+- Fixed **Wiki** tabs receiving another tab's article or search results. Failed requests now offer **Retry** and keep the current article open. Section links survive Back, Forward and reopening the reader. Arrows appear when the tabs no longer fit.
+- Opening the **Dashboard** brings it forward without taking keyboard focus. Fixed half-width widgets sometimes stacking when they had exactly enough room.
 - Changed how the addon handles a disable or reload. It stops new work, drains callbacks and background jobs, and releases graphics resources after drawing finishes.
 
 ### Changed
 
+- **Global UI scale** now goes down to 60% in 5% steps. Existing settings and the 100% default are unchanged.
 - Expanded the optional **Input probe** and **Map assist debug overlay** with input counts and focus information. The Nexus log now records shutdown stages and rendering details.
 
 ## 1.2.0.0

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-10-11T17:54:21Z",
+  "generatedAt": "2026-12-17T02:11:44Z",
   "attribution": "Task text, answers and locations: Guild Wars 2 Wiki (CC BY-SA). Authored positional evidence: Lady Elyssa. Task art: Tyrian Codex.",
   "tasksByStepId": {
     "1178:heart:371": {
@@ -7064,7 +7064,7 @@
         {
           "id": "target:ee2e1208609ba14e",
           "title": "Ghostly Pirate Fighter",
-          "revision": 3193356,
+          "revision": 3217572,
           "locations": []
         },
         {
@@ -9568,7 +9568,7 @@
         "ambiguous": 0,
         "missing": 3
       },
-      "wikiRevision": 3086892,
+      "wikiRevision": 3228293,
       "chips": [
         {
           "label": "Kill",
@@ -13941,7 +13941,7 @@
         {
           "id": "target:967a05dcc08f88a5",
           "title": "Reluctant Bandit",
-          "revision": 3119012,
+          "revision": 3220487,
           "locations": []
         },
         {
@@ -24435,7 +24435,7 @@
         {
           "id": "target:156eaca7e3bd0be2",
           "title": "Cave Screamer",
-          "revision": 3008077,
+          "revision": 3219169,
           "locations": []
         },
         {
@@ -25973,7 +25973,7 @@
         {
           "id": "target:c0d39454a4257922",
           "title": "Villager",
-          "revision": 3205374,
+          "revision": 3222139,
           "locations": []
         }
       ],
@@ -28678,7 +28678,7 @@
         {
           "id": "target:fdcc33229f00d3a0",
           "title": "Veteran Choya Chef",
-          "revision": 2969206,
+          "revision": 3212547,
           "locations": [
             {
               "coord": [
@@ -30495,7 +30495,7 @@
         {
           "id": "target:2f6b66ef40ae3379",
           "title": "Rancher",
-          "revision": 3122864,
+          "revision": 3217202,
           "locations": []
         },
         {
@@ -31900,13 +31900,13 @@
         {
           "id": "target:beb3a6e7a67717b0",
           "title": "Miner",
-          "revision": 3184552,
+          "revision": 3214295,
           "locations": []
         },
         {
           "id": "target:bc55f8f5aad507a3",
           "title": "Lazy Miner",
-          "revision": 3079184,
+          "revision": 3217198,
           "locations": []
         },
         {
@@ -32515,7 +32515,7 @@
         {
           "id": "target:60f25fa238c66c78",
           "title": "Hungry Cow",
-          "revision": 3013608,
+          "revision": 3220411,
           "locations": []
         },
         {
@@ -32533,7 +32533,7 @@
         {
           "id": "target:2f6b66ef40ae3379",
           "title": "Rancher",
-          "revision": 3122864,
+          "revision": 3217202,
           "locations": []
         }
       ],
@@ -33243,7 +33243,7 @@
         {
           "id": "target:a67b04cd5c491d4d",
           "title": "Worker",
-          "revision": 3192730,
+          "revision": 3223357,
           "locations": []
         }
       ],
@@ -35687,7 +35687,7 @@
         {
           "id": "target:c0d39454a4257922",
           "title": "Villager",
-          "revision": 3205374,
+          "revision": 3222139,
           "locations": []
         },
         {
@@ -37361,7 +37361,7 @@
         "ambiguous": 0,
         "missing": 1
       },
-      "wikiRevision": 2998971,
+      "wikiRevision": 3227765,
       "chips": [
         {
           "label": "Use",
@@ -38349,11 +38349,36 @@
           "id": "target:f25324e74773ff61",
           "title": "Awakened Servant Tooraj",
           "revision": 2680644,
-          "locations": []
+          "locations": [
+            {
+              "coord": [
+                64053.0,
+                53863.0
+              ]
+            }
+          ]
         }
       ],
       "details": [],
       "anchors": [
+        {
+          "id": "anchor:76c386cb1c67b289",
+          "actionId": "action:a74cc66598627ad9",
+          "targetId": "target:f25324e74773ff61",
+          "coord": [
+            64053.0,
+            53863.0
+          ],
+          "detailIds": [],
+          "worldPos": [
+            -1216.152,
+            62.9,
+            93.2688
+          ],
+          "positionSource": "wiki+trail",
+          "heightEstimated": true,
+          "trailDistance": 1.5
+        },
         {
           "id": "overview",
           "actionId": "",
@@ -38363,8 +38388,7 @@
             "action:4c69439ca4d368bb",
             "action:c28b5319f6bfc10f",
             "action:924457b1ab8a0486",
-            "action:7f35410d4eacbd94",
-            "action:a74cc66598627ad9"
+            "action:7f35410d4eacbd94"
           ],
           "detailIds": [],
           "worldPos": [
@@ -38379,9 +38403,9 @@
       ],
       "placementReport": {
         "verified": 0,
-        "estimated": 1,
+        "estimated": 2,
         "ambiguous": 0,
-        "missing": 4
+        "missing": 3
       },
       "wikiRevision": 3038170,
       "chips": [
@@ -40023,7 +40047,7 @@
         {
           "id": "target:410f76d01d8a9981",
           "title": "Tiger",
-          "revision": 3122519,
+          "revision": 3219519,
           "locations": []
         },
         {
@@ -40528,7 +40552,7 @@
         {
           "id": "target:1e73d56f6667b7ad",
           "title": "Mushroom Spike Thrower",
-          "revision": 3185389,
+          "revision": 3219553,
           "locations": []
         },
         {
@@ -47622,7 +47646,7 @@
         {
           "id": "target:d5ecbdfe15d38a9c",
           "title": "Red Ooze",
-          "revision": 3055326,
+          "revision": 3223910,
           "locations": []
         },
         {
@@ -48929,7 +48953,7 @@
         {
           "id": "target:a71a62de73ceb5e6",
           "title": "Ghost of Captain Grumby",
-          "revision": 3084207,
+          "revision": 3212532,
           "locations": [
             {
               "coord": [
@@ -49235,7 +49259,7 @@
         {
           "id": "target:0f8f09af976ff4e3",
           "title": "Priory Novice Woopa",
-          "revision": 3152856,
+          "revision": 3220682,
           "locations": [
             {
               "coord": [
@@ -49441,7 +49465,7 @@
         {
           "id": "target:3a79829875a8a674",
           "title": "Historian Meliza",
-          "revision": 3191827,
+          "revision": 3215255,
           "locations": [
             {
               "coord": [
@@ -51912,7 +51936,7 @@
         {
           "id": "target:bc55f8f5aad507a3",
           "title": "Lazy Miner",
-          "revision": 3079184,
+          "revision": 3217198,
           "locations": []
         },
         {
@@ -52200,7 +52224,7 @@
         "ambiguous": 0,
         "missing": 5
       },
-      "wikiRevision": 2977232,
+      "wikiRevision": 3216585,
       "chips": [
         {
           "label": "Pick Up",
@@ -52380,7 +52404,7 @@
         {
           "id": "target:323148a92189ba1e",
           "title": "Brown Cow",
-          "revision": 3202766,
+          "revision": 3222031,
           "locations": []
         },
         {
@@ -53121,7 +53145,7 @@
         {
           "id": "target:3d9df3dbf5029df4",
           "title": "Priestess of Dwayna",
-          "revision": 3118547,
+          "revision": 3219438,
           "locations": []
         },
         {
@@ -53185,7 +53209,7 @@
         "ambiguous": 0,
         "missing": 6
       },
-      "wikiRevision": 2976598,
+      "wikiRevision": 3219399,
       "chips": [
         {
           "label": "Collect",
@@ -53268,7 +53292,7 @@
       "source": "wiki_actions",
       "wikiTitle": "Assist the charr delegation",
       "wikiUrl": "https://wiki.guildwars2.com/wiki/Assist_the_charr_delegation",
-      "objective": "Kill separatists, rally the disgruntled soldiers, train with the troops, and repair the charr mines and mortar protecting the camp.",
+      "objective": "Kill separatists, rally the disgruntled soldiers, train with the troops, and repair the charr mines and mortars protecting the camp.",
       "actions": [
         {
           "text": "Repair Broken Charr Mortars",
@@ -53457,7 +53481,7 @@
         {
           "id": "target:f7a72526ea8de21f",
           "title": "Training Soldier",
-          "revision": 3168103,
+          "revision": 3220873,
           "locations": [
             {
               "coord": [
@@ -53590,7 +53614,7 @@
         "ambiguous": 0,
         "missing": 2
       },
-      "wikiRevision": 3084808,
+      "wikiRevision": 3220867,
       "chips": [
         {
           "label": "Repair",
@@ -53850,7 +53874,7 @@
         "ambiguous": 0,
         "missing": 4
       },
-      "wikiRevision": 2976549,
+      "wikiRevision": 3222002,
       "chips": [
         {
           "label": "Kill",
@@ -54132,7 +54156,7 @@
         {
           "id": "target:e23ab8b1338f76cb",
           "title": "Renegade Prisoner",
-          "revision": 3168461,
+          "revision": 3222228,
           "locations": [
             {
               "coord": [
@@ -54373,7 +54397,7 @@
         "ambiguous": 0,
         "missing": 4
       },
-      "wikiRevision": 3157368,
+      "wikiRevision": 3222226,
       "chips": [
         {
           "label": "Kill",
@@ -54684,7 +54708,7 @@
       "source": "wiki_actions",
       "wikiTitle": "Aid the researchers in their study of the Brand",
       "wikiUrl": "https://wiki.guildwars2.com/wiki/Aid_the_researchers_in_their_study_of_the_Brand",
-      "objective": "Test branded samples at capsitors and water samplers and destroy branded creatures that might disrupt the experiments.",
+      "objective": "Test branded samples at capacitors and water samplers and destroy branded creatures that might disrupt the experiments.",
       "actions": [
         {
           "text": "Kill branded creatures",
@@ -54860,7 +54884,7 @@
         "ambiguous": 0,
         "missing": 4
       },
-      "wikiRevision": 2977312,
+      "wikiRevision": 3223617,
       "chips": [
         {
           "label": "Kill",
@@ -62137,13 +62161,13 @@
         {
           "id": "target:386724fa3e043277",
           "title": "Daydreaming Farmer",
-          "revision": 3122112,
+          "revision": 3217230,
           "locations": []
         },
         {
           "id": "target:31253dc50047c4ab",
           "title": "Lazy Farmer",
-          "revision": 2773728,
+          "revision": 3217219,
           "locations": []
         },
         {
@@ -67020,7 +67044,7 @@
         {
           "id": "target:5914e4675b8100f0",
           "title": "Explorer Ket",
-          "revision": 3091674,
+          "revision": 3216726,
           "locations": [
             {
               "coord": [
@@ -67845,7 +67869,7 @@
         {
           "id": "target:f192b3cadd9ca7c9",
           "title": "Bull (NPC)",
-          "revision": 3192561,
+          "revision": 3222032,
           "locations": []
         },
         {
@@ -70297,7 +70321,7 @@
         {
           "id": "target:3abeeb01ac95ceeb",
           "title": "Iron Legion Engineer",
-          "revision": 3201885,
+          "revision": 3217257,
           "locations": []
         },
         {
@@ -70351,7 +70375,7 @@
         "ambiguous": 0,
         "missing": 5
       },
-      "wikiRevision": 2663611,
+      "wikiRevision": 3227067,
       "chips": [
         {
           "label": "Pick Up",
@@ -71521,7 +71545,7 @@
         "ambiguous": 0,
         "missing": 2
       },
-      "wikiRevision": 2982806,
+      "wikiRevision": 3227816,
       "chips": [
         {
           "label": "Interact",
@@ -71744,7 +71768,7 @@
         {
           "id": "target:c6a4da9820c3e6e2",
           "title": "Iron Legion Soldier",
-          "revision": 3201880,
+          "revision": 3222582,
           "locations": []
         }
       ],
@@ -75317,19 +75341,19 @@
         {
           "id": "target:31253dc50047c4ab",
           "title": "Lazy Farmer",
-          "revision": 2773728,
+          "revision": 3217219,
           "locations": []
         },
         {
           "id": "target:386724fa3e043277",
           "title": "Daydreaming Farmer",
-          "revision": 3122112,
+          "revision": 3217230,
           "locations": []
         },
         {
           "id": "target:bc55f8f5aad507a3",
           "title": "Lazy Miner",
-          "revision": 3079184,
+          "revision": 3217198,
           "locations": []
         },
         {
@@ -75655,7 +75679,7 @@
         {
           "id": "target:c0d39454a4257922",
           "title": "Villager",
-          "revision": 3205374,
+          "revision": 3222139,
           "locations": []
         }
       ],
@@ -77645,7 +77669,7 @@
         {
           "id": "target:2aeeb85bf9237aae",
           "title": "Veteran Ettin",
-          "revision": 3184682,
+          "revision": 3220925,
           "locations": []
         },
         {
@@ -79373,7 +79397,7 @@
         "ambiguous": 0,
         "missing": 6
       },
-      "wikiRevision": 2940035,
+      "wikiRevision": 3228289,
       "chips": [
         {
           "label": "Kill",
@@ -83333,26 +83357,21 @@
           "targetIds": []
         },
         {
-          "text": "For more information, see below.",
+          "text": "The six books are located northwest of the waypoint on a table, each book from left to right being one achievement objective. Pick up the book by opening the dialogue with the book and then closing it. You will receive an effect to remind you of the contents. The relevant NPCs are marked with yellow hand icons on the mini-map. Effects under the NPC name indicate the desired book, and rotate every 5 minutes. Match the request to the book.",
           "progress": "",
-          "category": "generic",
-          "ownCategory": "generic",
+          "category": "collect",
+          "ownCategory": "collect",
           "inheritedCategory": "",
-          "verb": "MORE",
+          "verb": "SIX",
           "depth": 2,
           "parentText": "Ward Historian Ailys",
           "isGroup": false,
           "isNote": true,
           "source": "wiki_actions",
-          "targets": [
-            {
-              "title": "",
-              "label": "For more information, see below"
-            }
-          ],
-          "label": "Help",
-          "id": "action:33c6377f61373bb9",
-          "shortText": "For more information, see below.",
+          "targets": [],
+          "label": "Pick Up",
+          "id": "action:1552c65fa51f8909",
+          "shortText": "The six books are located northwest of the waypoint on a table, each book from...",
           "targetIds": []
         },
         {
@@ -83617,7 +83636,7 @@
         {
           "id": "target:bf8e43d191fffd4e",
           "title": "Ward Historian Ailys",
-          "revision": 3210946,
+          "revision": 3215971,
           "locations": [
             {
               "coord": [
@@ -83642,7 +83661,7 @@
         {
           "id": "target:3877fd26c9bfa872",
           "title": "Ward Equilibrist Wammi",
-          "revision": 3210952,
+          "revision": 3215972,
           "locations": [
             {
               "coord": [
@@ -83710,7 +83729,7 @@
         {
           "id": "target:3930212408bd95d1",
           "title": "Ward Scout Erenn Dore",
-          "revision": 3210953,
+          "revision": 3215973,
           "locations": [
             {
               "coord": [
@@ -83729,13 +83748,13 @@
         {
           "id": "target:ca653715273958fb",
           "title": "Unstable Ley Shoot",
-          "revision": 3206208,
+          "revision": 3213403,
           "locations": []
         },
         {
           "id": "target:c849c4103706ba92",
           "title": "Acolyte of Balance Dexx",
-          "revision": 3210592,
+          "revision": 3219554,
           "locations": []
         }
       ],
@@ -84006,7 +84025,7 @@
         "ambiguous": 0,
         "missing": 6
       },
-      "wikiRevision": 3206232,
+      "wikiRevision": 3227635,
       "chips": [
         {
           "label": "Help",
@@ -84184,7 +84203,7 @@
           "targetIds": []
         },
         {
-          "text": "Hand in Equipment Parts to the \"Inquest\" Officer",
+          "text": "Hand in Equipment Parts to the \"Inquest\" Officer or to Agent Snarlcrow",
           "progress": "5% heart progress",
           "category": "collect",
           "ownCategory": "collect",
@@ -84197,8 +84216,8 @@
           "source": "wiki_actions",
           "targets": [],
           "label": "Return",
-          "id": "action:1124be2b5462881a",
-          "shortText": "Hand in Equipment Parts to the \"Inquest\" Officer",
+          "id": "action:a8952f59f3184349",
+          "shortText": "Hand in Equipment Parts to the \"Inquest\" Officer or to Agent Snarlcrow",
           "targetIds": []
         },
         {
@@ -84307,6 +84326,24 @@
           "label": "Give",
           "id": "action:3952b973be2cb3b1",
           "shortText": "When spoken to, NPCs present the player with a random conversation, one of which...",
+          "targetIds": []
+        },
+        {
+          "text": "Sometimes if the NPC is spoken to again after receiving this prompt the player will receive a non-disabled conversation, other times it will be stuck at the disabled conversation.",
+          "progress": "",
+          "category": "collect",
+          "ownCategory": "generic",
+          "inheritedCategory": "collect",
+          "verb": "SOMETIMES",
+          "depth": 2,
+          "parentText": "When spoken to, NPCs present the player with a random conversation, one of which is currently disabled https://en-forum.guildwars2.com/topic/177092-we-have-temporarily-disabled-a-conversation-option-in-the-sabotage-inquest-operations-renown-heart/, resulting in them sometimes giving the message \"That content has been temporarily disabled. Please try again later.\" upon interaction, whether or not they've been spoken to.",
+          "isGroup": false,
+          "isNote": false,
+          "source": "wiki_actions",
+          "targets": [],
+          "label": "Collect",
+          "id": "action:5671752a95638916",
+          "shortText": "Sometimes if the NPC is spoken to again after receiving this prompt the player...",
           "targetIds": []
         },
         {
@@ -84602,13 +84639,36 @@
           "id": "action:79d0260d56470b01",
           "shortText": "Below Seat of the Director a sleeping Lead Researcher can be found, who can be...",
           "targetIds": []
+        },
+        {
+          "text": "If you pick a disguise soon after you've completed the Disguise yourself and destroy Inquest communication devices event and enter the camp your disguise will be removed without getting any stacks of suspicion allowing you to walk around the camp in your characters form without being kicked.",
+          "progress": "",
+          "category": "event",
+          "ownCategory": "event",
+          "inheritedCategory": "",
+          "verb": "PICK",
+          "depth": 1,
+          "parentText": "",
+          "isGroup": false,
+          "isNote": true,
+          "source": "wiki_actions",
+          "targets": [
+            {
+              "title": "Disguise yourself and destroy Inquest communication devices",
+              "label": "Disguise yourself and destroy Inquest communication devices"
+            }
+          ],
+          "label": "Event",
+          "id": "action:0e56b467aec0f2eb",
+          "shortText": "If you pick a disguise soon after you've completed the Disguise yourself and...",
+          "targetIds": []
         }
       ],
       "targets": [
         {
           "id": "target:5e8df9eac1eb8785",
           "title": "Astral Ward Agent Snarlcrow",
-          "revision": 3211724,
+          "revision": 3217983,
           "locations": []
         }
       ],
@@ -84623,13 +84683,14 @@
             "action:b4407b8f66122369",
             "action:9ba44d04ec013760",
             "action:78c4d3ab856f070f",
-            "action:1124be2b5462881a",
+            "action:a8952f59f3184349",
             "action:f1f11d615db9bbc3",
             "action:ee9dd04a0d50e123",
             "action:5dfe544510c141e4",
             "action:c9c3f6510ab578d6",
             "action:0a6d1cf2aea59206",
             "action:3952b973be2cb3b1",
+            "action:5671752a95638916",
             "action:d70a873c41dcb852",
             "action:f070953a0bf582f1",
             "action:6750173ddbeebe69",
@@ -84657,7 +84718,7 @@
         "ambiguous": 0,
         "missing": 1
       },
-      "wikiRevision": 3210910,
+      "wikiRevision": 3227801,
       "chips": [
         {
           "label": "Help",
@@ -84697,7 +84758,7 @@
           "category": "collect",
           "count": 2,
           "examples": [
-            "Hand in Equipment Parts to the \"Inquest\" Officer",
+            "Hand in Equipment Parts to the \"Inquest\" Officer or to Agent Snarlcrow",
             "Down at , hand over requisitioned equipment to the Inquest member with the basket icon that was sabotaged 10 times within 30 seconds.",
             "Bombs, Supplies, and Mines",
             "Cannons and Golem Parts"
@@ -84723,7 +84784,8 @@
           "category": "collect",
           "count": 1,
           "examples": [
-            "When spoken to, NPCs present the player with a random conversation, one of which is currently disabled https://en-forum.guildwars2.com/topic/177092-we-have-temporarily-disabled-a-conversation-option-in-the-sabotage-inquest-operations-renown-heart/, resulting in them sometimes giving the message \"That content has been temporarily disabled. Please try again later.\" upon interaction, whether or not they've been spoken to."
+            "When spoken to, NPCs present the player with a random conversation, one of which is currently disabled https://en-forum.guildwars2.com/topic/177092-we-have-temporarily-disabled-a-conversation-option-in-the-sabotage-inquest-operations-renown-heart/, resulting in them sometimes giving the message \"That content has been temporarily disabled. Please try again later.\" upon interaction, whether or not they've been spoken to.",
+            "Sometimes if the NPC is spoken to again after receiving this prompt the player will receive a non-disabled conversation, other times it will be stuck at the disabled conversation."
           ],
           "progress": []
         },
@@ -85472,7 +85534,7 @@
         {
           "id": "target:3e0baa2daa9f2108",
           "title": "Injured Miner",
-          "revision": 2049432,
+          "revision": 3217196,
           "locations": []
         },
         {
@@ -85758,7 +85820,7 @@
         {
           "id": "target:bc55f8f5aad507a3",
           "title": "Lazy Miner",
-          "revision": 3079184,
+          "revision": 3217198,
           "locations": []
         }
       ],
@@ -91535,7 +91597,7 @@
         "ambiguous": 0,
         "missing": 3
       },
-      "wikiRevision": 3186351,
+      "wikiRevision": 3220869,
       "chips": [
         {
           "label": "Help",
@@ -95422,7 +95484,7 @@
         {
           "id": "target:d5ecbdfe15d38a9c",
           "title": "Red Ooze",
-          "revision": 3055326,
+          "revision": 3223910,
           "locations": []
         },
         {
@@ -98208,7 +98270,7 @@
         {
           "id": "target:6bc025ad0d2dc8a2",
           "title": "Inquest Engineer",
-          "revision": 3209373,
+          "revision": 3221640,
           "locations": []
         },
         {
@@ -101414,7 +101476,7 @@
         {
           "id": "target:a67b04cd5c491d4d",
           "title": "Worker",
-          "revision": 3192730,
+          "revision": 3223357,
           "locations": []
         },
         {
@@ -106162,7 +106224,7 @@
         {
           "id": "target:a67b04cd5c491d4d",
           "title": "Worker",
-          "revision": 3192730,
+          "revision": 3223357,
           "locations": []
         }
       ],
@@ -108243,7 +108305,7 @@
       "objective": "Wipe out the ghosts haunting Ascalon City and help the Blood Legion retake the city for the charr.",
       "actions": [
         {
-          "text": "Kill Ascalonian ghosts in area",
+          "text": "Kill Ascalonian ghosts in the area",
           "progress": "4% heart progress",
           "category": "kill",
           "ownCategory": "kill",
@@ -108261,8 +108323,8 @@
             }
           ],
           "label": "Kill",
-          "id": "action:e003a16bd35d6b71",
-          "shortText": "Kill Ascalonian ghosts in area",
+          "id": "action:d74a5081dd6f65ba",
+          "shortText": "Kill Ascalonian ghosts in the area",
           "targetIds": []
         },
         {
@@ -108309,12 +108371,12 @@
           "targetIds": []
         },
         {
-          "text": "Break walls using Iron Legion Mortars",
+          "text": "Destroy Ascalonian Wall Sections",
           "progress": "6% heart progress",
           "category": "interact",
           "ownCategory": "interact",
           "inheritedCategory": "",
-          "verb": "BREAK",
+          "verb": "DESTROY",
           "depth": 1,
           "parentText": "",
           "isGroup": false,
@@ -108322,15 +108384,15 @@
           "source": "wiki_actions",
           "targets": [
             {
-              "title": "Iron Legion Mortar",
-              "label": "Iron Legion Mortar"
+              "title": "Ascalonian Wall Section",
+              "label": "Ascalonian Wall Section"
             }
           ],
-          "label": "Break",
-          "id": "action:003ed21c7c08bbed",
-          "shortText": "Break walls using Iron Legion Mortars",
+          "label": "Destroy",
+          "id": "action:2b9629b76f09413c",
+          "shortText": "Destroy Ascalonian Wall Sections",
           "targetIds": [
-            "target:eeb8fce2d86537f4"
+            "target:4c05a556ae70a808"
           ]
         },
         {
@@ -108383,9 +108445,9 @@
           "locations": []
         },
         {
-          "id": "target:eeb8fce2d86537f4",
-          "title": "Iron Legion Mortar",
-          "revision": 3101169,
+          "id": "target:4c05a556ae70a808",
+          "title": "Ascalonian Wall Section",
+          "revision": 3216641,
           "locations": []
         }
       ],
@@ -108397,10 +108459,10 @@
           "targetId": "",
           "overview": true,
           "actionIds": [
-            "action:e003a16bd35d6b71",
+            "action:d74a5081dd6f65ba",
             "action:43349e9c5e1dd146",
             "action:19f685f548a07fba",
-            "action:003ed21c7c08bbed",
+            "action:2b9629b76f09413c",
             "action:5aefdb52137231ef",
             "action:3ae749163335481a"
           ],
@@ -108421,14 +108483,14 @@
         "ambiguous": 0,
         "missing": 2
       },
-      "wikiRevision": 3085872,
+      "wikiRevision": 3216665,
       "chips": [
         {
           "label": "Kill",
           "category": "kill",
           "count": 1,
           "examples": [
-            "Kill Ascalonian ghosts in area"
+            "Kill Ascalonian ghosts in the area"
           ],
           "progress": [
             "4% heart progress"
@@ -108457,11 +108519,11 @@
           ]
         },
         {
-          "label": "Break",
+          "label": "Destroy",
           "category": "interact",
           "count": 1,
           "examples": [
-            "Break walls using Iron Legion Mortars"
+            "Destroy Ascalonian Wall Sections"
           ],
           "progress": [
             "6% heart progress"
@@ -109290,7 +109352,7 @@
         {
           "id": "target:3abeeb01ac95ceeb",
           "title": "Iron Legion Engineer",
-          "revision": 3201885,
+          "revision": 3217257,
           "locations": []
         },
         {
@@ -110554,7 +110616,7 @@
         {
           "id": "target:96a5b281357284ec",
           "title": "Ash Legion Scout",
-          "revision": 3205393,
+          "revision": 3223388,
           "locations": []
         },
         {
@@ -110607,7 +110669,7 @@
         "ambiguous": 0,
         "missing": 9
       },
-      "wikiRevision": 2929815,
+      "wikiRevision": 3223383,
       "chips": [
         {
           "label": "Kill",
@@ -111139,7 +111201,7 @@
         {
           "id": "target:323148a92189ba1e",
           "title": "Brown Cow",
-          "revision": 3202766,
+          "revision": 3222031,
           "locations": []
         },
         {
@@ -114721,7 +114783,7 @@
         {
           "id": "target:7004e97f41cba913",
           "title": "Ettin (NPC)",
-          "revision": 3200130,
+          "revision": 3220923,
           "locations": []
         }
       ],
@@ -118709,7 +118771,7 @@
         {
           "id": "target:6bc025ad0d2dc8a2",
           "title": "Inquest Engineer",
-          "revision": 3209373,
+          "revision": 3221640,
           "locations": []
         },
         {
@@ -120250,7 +120312,7 @@
         {
           "id": "target:a309bac173809827",
           "title": "Sea Mine",
-          "revision": 3053354,
+          "revision": 3218096,
           "locations": []
         },
         {
@@ -123536,25 +123598,25 @@
         {
           "id": "target:bf1def573a48a5a0",
           "title": "Unchained Acolyte",
-          "revision": 3203979,
+          "revision": 3215706,
           "locations": []
         },
         {
           "id": "target:0c07c12577de7a4b",
           "title": "Unchained Berserker",
-          "revision": 3203980,
+          "revision": 3215916,
           "locations": []
         },
         {
           "id": "target:d8bc6b87220ac469",
           "title": "Unchained Devastator",
-          "revision": 3203981,
+          "revision": 3215924,
           "locations": []
         },
         {
           "id": "target:6144463f0536faaf",
           "title": "Unchained Hunter",
-          "revision": 3203986,
+          "revision": 3216463,
           "locations": []
         },
         {
@@ -123566,7 +123628,7 @@
         {
           "id": "target:22ea884f645deae1",
           "title": "Unchained Mage",
-          "revision": 3203989,
+          "revision": 3215687,
           "locations": []
         },
         {
@@ -124024,7 +124086,7 @@
         {
           "id": "target:bf1def573a48a5a0",
           "title": "Unchained Acolyte",
-          "revision": 3203979,
+          "revision": 3215706,
           "locations": []
         },
         {
@@ -124042,7 +124104,7 @@
         {
           "id": "target:6059e080ca842953",
           "title": "Unchained Villager",
-          "revision": 3204014,
+          "revision": 3215684,
           "locations": []
         },
         {
@@ -134970,7 +135032,9 @@
           "label": "Return",
           "id": "action:24eed87a8f7e2bcb",
           "shortText": "Turn in the artifacts in the Cleansed Artifacts bin",
-          "targetIds": []
+          "targetIds": [
+            "target:29ae94deecfeef28"
+          ]
         },
         {
           "text": "Help Arcanist Brusi collect Small Artifacts south of Priory Expedition Waypoint.",
@@ -135193,7 +135257,7 @@
         {
           "id": "target:598a4607c69c3826",
           "title": "Warded Artifacts",
-          "revision": 3075817,
+          "revision": 3222668,
           "locations": []
         },
         {
@@ -135214,6 +135278,12 @@
               ]
             }
           ]
+        },
+        {
+          "id": "target:29ae94deecfeef28",
+          "title": "Cleansed Artifacts",
+          "revision": 3227568,
+          "locations": []
         },
         {
           "id": "target:b07806a935f82fe6",
@@ -135338,7 +135408,7 @@
         "verified": 0,
         "estimated": 5,
         "ambiguous": 0,
-        "missing": 3
+        "missing": 4
       },
       "wikiRevision": 3147252,
       "chips": [
@@ -143442,7 +143512,7 @@
         {
           "id": "target:660e0d3efaf39f47",
           "title": "Suspicious Tengu",
-          "revision": 3023149,
+          "revision": 3222570,
           "locations": [
             {
               "coord": [
@@ -147444,7 +147514,7 @@
         {
           "id": "target:c0d39454a4257922",
           "title": "Villager",
-          "revision": 3205374,
+          "revision": 3222139,
           "locations": []
         },
         {
@@ -149848,7 +149918,7 @@
         {
           "id": "target:d935e87c74886860",
           "title": "Raven Roost",
-          "revision": 2297956,
+          "revision": 3213191,
           "locations": []
         },
         {

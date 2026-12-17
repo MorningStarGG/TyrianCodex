@@ -47,7 +47,8 @@ namespace Profiles
         // from the template / a default if it has none) and apply its active profile into live.
         void BindCharacter(const std::string& charKey)
         {
-            if (!m_curKey.empty() && charKey == m_curKey) return;
+            // Empty names resolve to the same profile on every pre-login frame.
+            if (charKey.empty() ? m_curKey == "default" : m_curKey == charKey) return;
             if (!m_curKey.empty()) SyncLiveToActive();
             m_curKey = charKey.empty() ? std::string("default") : charKey;
             EnsureChar(m_curKey);
@@ -397,6 +398,7 @@ namespace Profiles
         // Returns true if the key existed (so the owner knows whether to run legacy migration).
         bool Deserialize(const nlohmann::json& j, const char* key)
         {
+            m_curKey.clear();
             m_byChar.clear();
             auto it = j.find(key);
             if (it == j.end() || !it->is_object()) return false;

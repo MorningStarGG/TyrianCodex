@@ -33,7 +33,7 @@ public:
     void Draw(const Config &cfg, const GuideState &st, Travel::Controller &travel,
               Follow::TrailFollower &follower, ProgressStore &progress, const DpiState &dpi);
     void UpdateAssist(const Config &cfg, GuideState &st, ProgressStore &progress);
-    void HandleClick(const Config &cfg, GuideState &st, Travel::Controller &travel);
+    void HandleClick(const Config &cfg, GuideState &st, Travel::Controller &travel, bool overlayOverride);
 
 private:
     ImVec2 ContinentToMapScreen(float ccx, float ccy) const;           // continent -> screen (reads mapProj_)

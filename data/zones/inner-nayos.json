@@ -1,6 +1,6 @@
 {
   "schemaVersion": 5,
-  "generatedAt": "2026-10-11T17:54:21+00:00",
+  "generatedAt": "2026-12-17T02:11:44+00:00",
   "zone": {
     "mapId": 1526,
     "name": "Inner Nayos",
@@ -245,7 +245,7 @@
         0
       ],
       "trailIndex": 906,
-      "wikiText": "The Pillars of Mosyn is a gateway leading to the Astral Ward Camp in Memory's Hollow",
+      "wikiText": "The Pillars of Mosyn is a gateway leading to the Astral Ward Camp in Memory's Hollow.",
       "waypointChatLink": "[&BGYOAAA=]"
     },
     {
@@ -1160,7 +1160,7 @@
         0
       ],
       "trailIndex": 4998,
-      "wikiText": "Mosyn's Repose is a point of interest in The Commons",
+      "wikiText": "Mosyn's Repose is a point of interest in The Commons.",
       "waypointChatLink": "[&BHYOAAA=]"
     },
     {

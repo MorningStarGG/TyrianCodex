@@ -1,6 +1,6 @@
 {
   "schemaVersion": 5,
-  "generatedAt": "2026-10-11T17:54:21+00:00",
+  "generatedAt": "2026-12-17T02:11:44+00:00",
   "zone": {
     "mapId": 21,
     "name": "Fields of Ruin",
@@ -111,7 +111,7 @@
         0
       ],
       "trailIndex": 26,
-      "wikiText": "The Stronghold of Ebonhawke is a human enclave-fort to the south of Ascalon and the one of the last remaining Ascalonian settlements. It is frequently attacked by Separatists and inhabited by many of their sympathizers."
+      "wikiText": "The Stronghold of Ebonhawke is a human enclave-fort to the south of Ascalon and one of the last remaining Ascalonian settlements. It is frequently attacked by Separatists and inhabited by many of their sympathizers."
     },
     {
       "stepId": "21:poi:197",
@@ -254,7 +254,7 @@
         0
       ],
       "trailIndex": 108,
-      "wikiText": "The Stronghold of Ebonhawke is a human enclave-fort to the south of Ascalon and the one of the last remaining Ascalonian settlements. It is frequently attacked by Separatists and inhabited by many of their sympathizers."
+      "wikiText": "The Stronghold of Ebonhawke is a human enclave-fort to the south of Ascalon and one of the last remaining Ascalonian settlements. It is frequently attacked by Separatists and inhabited by many of their sympathizers."
     },
     {
       "stepId": "21:heart:158",
@@ -424,7 +424,7 @@
         0
       ],
       "trailIndex": 276,
-      "wikiText": "The Stronghold of Ebonhawke is a human enclave-fort to the south of Ascalon and the one of the last remaining Ascalonian settlements. It is frequently attacked by Separatists and inhabited by many of their sympathizers."
+      "wikiText": "The Stronghold of Ebonhawke is a human enclave-fort to the south of Ascalon and one of the last remaining Ascalonian settlements. It is frequently attacked by Separatists and inhabited by many of their sympathizers."
     },
     {
       "stepId": "21:poi:1078",
@@ -1648,7 +1648,7 @@
         0
       ],
       "trailIndex": 1753,
-      "wikiText": "Kill separatists, rally the disgruntled soldiers, train with the troops, and repair the charr mines and mortar protecting the camp.",
+      "wikiText": "Kill separatists, rally the disgruntled soldiers, train with the troops, and repair the charr mines and mortars protecting the camp.",
       "waypointChatLink": "[&BNUAAAA=]"
     },
     {
@@ -2214,7 +2214,7 @@
         0
       ],
       "trailIndex": 2448,
-      "wikiText": "Test branded samples at capsitors and water samplers and destroy branded creatures that might disrupt the experiments.",
+      "wikiText": "Test branded samples at capacitors and water samplers and destroy branded creatures that might disrupt the experiments.",
       "waypointChatLink": "[&BNcAAAA=]"
     },
     {

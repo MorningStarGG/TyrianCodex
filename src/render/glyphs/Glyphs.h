@@ -40,6 +40,7 @@ namespace Render
         Cross,      // status: missing / not granted
         CaretRight, // collapsed (expandable, not expanded)
         CaretDown,  // expanded
+        Sync,       // two opposing horizontal arrows
         ResizeGrip, // window corner resize affordance (parallel diagonal hatches); mirrorX for the left corner
         Clock,      // event timers: a clock face + two hands
         Event,      // dynamic map event: the circular event emblem
@@ -61,6 +62,7 @@ namespace Render
         bool disabled = false;
         bool shadow = true;
         bool mirrorX = false;   // horizontally mirror (e.g. ResizeGrip on a left corner)
+        bool mirrorY = false;
     };
 
     // Draw-only procedural glyph art. Input, layout, and tooltips stay with the UI caller.

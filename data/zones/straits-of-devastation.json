@@ -1,6 +1,6 @@
 {
   "schemaVersion": 5,
-  "generatedAt": "2026-10-11T17:54:21+00:00",
+  "generatedAt": "2026-12-17T02:11:44+00:00",
   "zone": {
     "mapId": 51,
     "name": "Straits of Devastation",
@@ -1146,7 +1146,7 @@
         0
       ],
       "trailIndex": 1249,
-      "wikiText": "Lasciate Gateway is a point of interest in Xenarius Bayt. Players must slay the Veteran Risen Gatekeeper to open the gateway and proceed.",
+      "wikiText": "Lasciate Gateway is a point of interest in Xenarius Bayt. Veteran Risen Gatekeepers can be found on each side of it; when one of them is slain, the gateway will open up. When that gatekeeper respawns two minutes later, it will close again.",
       "waypointChatLink": "[&BPcCAAA=]"
     },
     {

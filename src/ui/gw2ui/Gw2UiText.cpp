@@ -1,4 +1,5 @@
 // Gw2Ui :: GW2 text -- Label family, measurement, text-scale wrappers, tooltips, font setters.
+#include "ui/gw2ui/Scale.h"
 #include "ui/Gw2Ui.h"
 #include "ui/gw2ui/Gw2UiInternal.h"
 #include "Shared.h"
@@ -31,7 +32,13 @@ void Gw2Ui::LabelDL(ImDrawList* dl, ImVec2 a, ImVec2 b, const char* text, HAlign
 ImFont* Gw2Ui::UiFontResolved() { return UiFont(nullptr); }
 ImFont* Gw2Ui::StockFont()      { return (NexusLink && NexusLink->Font) ? (ImFont*)NexusLink->Font : ImGui::GetFont(); }
 
-void Gw2Ui::SetGlobalScale(float s) { g_globalScale = std::clamp(s, 0.75f, 2.0f); }
+Gw2Ui::FontPixels Gw2Ui::ResolveFontPixels(float px, bool italic)
+{
+    px = SnapPx(px);
+    return {ResolveFace(italic ? Gw2Italic() : nullptr, px), px};
+}
+
+void Gw2Ui::SetGlobalScale(float s) { g_globalScale = Scale::Snap(s); }
 float Gw2Ui::GlobalScale()          { return g_globalScale; }
 float Gw2Ui::Scaled(float px)       { return px * g_globalScale; }
 float Gw2Ui::Unscaled(float px)     { return px / std::max(0.01f, g_globalScale); }
@@ -116,6 +123,50 @@ float Gw2Ui::MeasureWrappedHeight(const char* text, float fontSize, float wrapWi
     ImFont* f = ResolveFace(font, fs);              // -> measure==draw (wrap count cannot drift)
     if (!f) return 0.f;
     return f->CalcTextSizeA(fs, FLT_MAX, wrapWidth, text).y;
+}
+
+Gw2Ui::WrappedLabel Gw2Ui::MeasureWrappedLabel(std::string text, float width, float size, bool hasIcon)
+{
+    const float scale = TextScale();
+    const float icon = hasIcon && (text.empty() || width >= 44.f * scale) ? std::min(width, 20.f * scale) : 0.f;
+    const float inset = icon > 0.f ? icon + 4.f * scale : 0.f;
+    const float height = std::max(20.f * scale, MeasureWrappedHeight(text.c_str(), size, std::max(1.f, width - inset)));
+    return {std::move(text), width, height, size, icon, inset};
+}
+
+bool Gw2Ui::DrawWrappedLabel(const char *id, ImVec2 a, const WrappedLabel &label, const Texture_t *icon,
+                             bool interactive, const char *tooltip)
+{
+    const ImVec2 b(a.x + label.width, a.y + label.height);
+    bool clicked = false, hovered = false;
+    if (interactive)
+    {
+        ImGui::SetCursorScreenPos(a);
+        clicked = ImGui::InvisibleButton(id, {label.width, label.height});
+        hovered = ImGui::IsItemHovered();
+        if (hovered)
+        {
+            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            if (tooltip && *tooltip) Tooltip(tooltip);
+        }
+    }
+    auto *dl = ImGui::GetWindowDrawList();
+    if (label.icon > 0.f && icon && icon->Resource)
+        dl->AddImage((ImTextureID)icon->Resource, a, {a.x + label.icon, a.y + label.icon});
+    if (!label.text.empty())
+    {
+        a.x += label.inset;
+        const auto color = interactive ? (hovered ? IM_COL32(156, 203, 255, 255) : IM_COL32(103, 175, 255, 255))
+                                       : IM_COL32(236, 228, 206, 255);
+        LabelDL(dl, a, b, label.text.c_str(), HAlign::Left, VAlign::Top, color, false, nullptr, label.size, b.x - a.x);
+        if (hovered)
+        {
+            const float y = b.y - 2.f * TextScale();
+            dl->AddLine({a.x, y}, {std::min(b.x, a.x + MeasureWidth(label.text.c_str(), label.size)), y},
+                        Alpha(color, 180), TextScale());
+        }
+    }
+    return clicked;
 }
 
 float Gw2Ui::MeasureWidth(const char* text, float fontSize, ImFont* font)

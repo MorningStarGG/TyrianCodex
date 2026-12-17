@@ -29,6 +29,8 @@
 namespace
 {
     constexpr int kBarCount = 5;
+    static const char *kInteractionNames[] = {"Standard", "Click through gaps", "Full click-through"};
+    using Gw2Ui::OverlayInput;
     static const char *kBarNames[kBarCount] = {"Bar 1", "Bar 2", "Bar 3", "Bar 4", "Bar 5"};
     static const char *kZones[3] = {"Left", "Center", "Right"};
     static const char *kZoneLetters[3] = {"L", "C", "R"};
@@ -97,6 +99,8 @@ namespace
     void ReconcileBar(InfoBarConfig &bar, bool includeDefaultOn)
     {
         bar.texts.Reconcile(BuildReg(includeDefaultOn));
+        if (bar.interaction < 0 || bar.interaction > 2)
+            bar.interaction = 0;
         bar.edge = std::clamp(bar.edge, 0, 1);
         bar.widthPct = std::clamp(bar.widthPct, 25, 100);
         bar.opacity = std::clamp(bar.opacity, 0, 100);
@@ -178,6 +182,7 @@ namespace
     {
         nlohmann::json j = nlohmann::json::object();
         j["enabled"] = bar.enabled;
+        j["interaction"] = bar.interaction;
         j["edge"] = bar.edge;
         j["widthPct"] = bar.widthPct;
         j["offsetX"] = bar.offsetX;
@@ -200,6 +205,7 @@ namespace
         if (!j.is_object())
             return;
         bar.enabled = Api::Json::Bool(j, "enabled", bar.enabled);
+        bar.interaction = Api::Json::Int(j, "interaction", 0);
         bar.edge = Api::Json::Int(j, "edge", bar.edge);
         bar.widthPct = Api::Json::Int(j, "widthPct", bar.widthPct);
         bar.offsetX = static_cast<float>(Api::Json::Num(j, "offsetX", bar.offsetX));
@@ -242,7 +248,7 @@ namespace
     {
         std::string key;
         InfoData::HudSeg s;
-        float w = 0.f;
+        float w = 0.f, labelWidth = 0.f, iconWidth = 0.f;
         std::map<std::string, int> opts;
     };
 
@@ -250,6 +256,9 @@ namespace
     {
         std::array<std::vector<Seg>, 3> zones;
         bool any = false;
+        bool retireMenus = true;
+        OverlayInput input = OverlayInput::Whole;
+        int fontRevision = -1;
         double lastT = -1e9;
         std::string character;
         float fsPx = -1.f;
@@ -388,6 +397,7 @@ namespace
         cache.lastT = ImGui::GetTime();
         cache.character = app.state.currentChar;
         cache.fsPx = fsPx;
+        cache.fontRevision = Gw2Ui::FontRevision();
         cache.panelW = panelW;
         cache.barH = barH;
         for (auto &z : cache.zones)
@@ -411,12 +421,15 @@ namespace
             e.s = std::move(seg);
             if (mp)
                 e.opts = *mp;
-            const float lw = e.s.label.empty() ? 0.f : Gw2Ui::MeasureWidth(e.s.label.c_str(), labelFs) + 5.f * ui;
+            if (!e.s.label.empty())
+                e.labelWidth = Gw2Ui::MeasureWidth(e.s.label.c_str(), labelFs) + 6.f * ui;
             if (e.s.paint)
-                e.w = lw + (e.s.paintSize > 0.f ? e.s.paintSize * ui : (barH - 6.f * ui));
-            else
-                e.w = lw + (e.s.locked ? fsPx + 4.f * ui : 0.f) + (e.s.icon ? fsPx + 6.f * ui : 0.f) +
-                      Gw2Ui::MeasureWidth(e.s.value.c_str(), fs);
+                e.iconWidth = e.s.paintSize > 0.f ? e.s.paintSize * ui : barH - 6.f * ui;
+            else if (e.s.icon)
+                e.iconWidth = fsPx + 6.f * ui;
+            e.w = e.labelWidth + e.iconWidth;
+            if (!e.s.paint)
+                e.w += (e.s.locked ? fsPx + 4.f * ui : 0.f) + Gw2Ui::MeasureWidth(e.s.value.c_str(), fs);
             cache.zones[slot.zone].push_back(std::move(e));
             cache.any = true;
         }
@@ -441,12 +454,49 @@ namespace
     void HideBar(int index)
     {
         ClearMenu(index);
+        g_cache[index].retireMenus = true;
+        g_cache[index].any = false;
         InvalidateBarCache(index);
     }
 
-    void RenderBar(App &app, int barIndex, InfoBarConfig &bar)
+    bool Visible(const InfoBarConfig &bar)
     {
-        if (!bar.enabled || (bar.hideInCombat && IsInCombat()) || (bar.hideOnMap && IsMapOpen()))
+        return bar.enabled && !(bar.hideInCombat && IsInCombat()) && !(bar.hideOnMap && IsMapOpen());
+    }
+
+    bool OverrideHeld(const Config &cfg)
+    {
+        constexpr int keys[] = {VK_MENU, VK_CONTROL, VK_SHIFT};
+        return cfg.infoOverride >= 0 && cfg.infoOverride < 3 && (GetAsyncKeyState(keys[cfg.infoOverride]) & 0x8000);
+    }
+
+    struct BarBounds { float x, y, width, height; };
+
+    BarBounds Bounds(const InfoBarConfig &bar)
+    {
+        const ImVec2 screen = ImGui::GetIO().DisplaySize;
+        const float W = screen.x, H = screen.y;
+        const float ui = Gw2Ui::GlobalScale();
+        const float fsPx = std::clamp(bar.textSize, 12.f, 32.f) * ui;
+        const float fixedBarH = FixedBarHeightLogical(bar) * ui;
+        const float autoBarH = fsPx + 14.f * ui;
+        const float minBarH = fsPx;
+        const float barH = std::min(H, std::round(fixedBarH > 0.f ? std::max(fixedBarH, minBarH) : autoBarH));
+        const int widthPct = std::clamp(bar.widthPct, 25, 100);
+        const float minPanelW = std::min(W, 240.f * ui);
+        const float panelW = std::round(std::clamp(W * static_cast<float>(widthPct) / 100.f, minPanelW, W));
+        const float maxPanelX = std::max(0.f, W - panelW);
+        const float panelX = std::round(maxPanelX * 0.5f + std::clamp(bar.offsetX, -maxPanelX * 0.5f, maxPanelX * 0.5f));
+        const float maxPanelY = std::max(0.f, H - barH);
+        const float edgeOffsetY = std::clamp(bar.offsetY, 0.f, maxPanelY);
+        const int edge = std::clamp(bar.edge, 0, 1);
+        const float winY = std::round(edge == 0 ? edgeOffsetY : (maxPanelY - edgeOffsetY));
+        return {panelX, winY, panelW, barH};
+    }
+
+    void RenderBar(App &app, int barIndex, InfoBarConfig &bar, bool overrideHeld)
+    {
+        if (!Visible(bar))
             return HideBar(barIndex);
         if (g_cache[barIndex].character != app.state.currentChar)
             HideBar(barIndex);
@@ -461,36 +511,39 @@ namespace
         const float fs = std::clamp(bar.textSize, 12.f, 32.f);
         const float labelFs = std::max(10.f, fs - 4.f);
         const float fsPx = fs * ui;
-        const float fixedBarH = FixedBarHeightLogical(bar) * ui;
-        const float autoBarH = fsPx + 14.f * ui;
-        const float minBarH = fsPx;
-        const float barH = std::min(H, std::round(fixedBarH > 0.f ? std::max(fixedBarH, minBarH) : autoBarH));
+        const auto [panelX, winY, panelW, barH] = Bounds(bar);
         const float margin = 12.f * ui;
         const float gap = 16.f * ui;
-        const int widthPct = std::clamp(bar.widthPct, 25, 100);
-        const float minPanelW = std::min(W, 240.f * ui);
-        const float panelW = std::round(std::clamp(W * static_cast<float>(widthPct) / 100.f, minPanelW, W));
-        const float maxPanelX = std::max(0.f, W - panelW);
-        const float panelX = std::round(maxPanelX * 0.5f + std::clamp(bar.offsetX, -maxPanelX * 0.5f, maxPanelX * 0.5f));
-        const float maxPanelY = std::max(0.f, H - barH);
-        const float edgeOffsetY = std::clamp(bar.offsetY, 0.f, maxPanelY);
-        const int edge = std::clamp(bar.edge, 0, 1);
-        const float winY = std::round(edge == 0 ? edgeOffsetY : (maxPanelY - edgeOffsetY));
+        const int edge = bar.edge;
         const ImVec2 panelMin(panelX, winY);
         const ImVec2 panelMax(panelX + panelW, winY + barH);
 
         RenderCache &cache = g_cache[barIndex];
         const double now = ImGui::GetTime();
         if ((now - cache.lastT) >= 0.2 || cache.character != app.state.currentChar || cache.fsPx != fsPx ||
-            cache.panelW != panelW || cache.barH != barH)
+            cache.panelW != panelW || cache.barH != barH || cache.fontRevision != Gw2Ui::FontRevision())
             RecomputeCache(app, barIndex, bar, cache, fs, labelFs, fsPx, panelW, barH, ui);
         if (!cache.any)
+        {
+            // A visible but empty bar still follows the normal data refresh interval.
+            cache.retireMenus = true;
             return ClearMenu(barIndex);
+        }
 
         char winId[32];
         std::snprintf(winId, sizeof(winId), "##tcInfoPanel%d", barIndex);
-        if (Gw2Ui::BeginOverlay(winId, panelMin, ImVec2(panelW, barH)))
+        // Keep the press and its release on the same ImGui owner across a modifier transition.
+        const bool busy = io.MouseDown[0] || io.MouseDown[1] || io.MouseReleased[0] || io.MouseReleased[1];
+        if (cache.retireMenus || !busy)
+            cache.input = overrideHeld ? OverlayInput::Whole : static_cast<OverlayInput>(bar.interaction);
+        const bool whole = cache.input == OverlayInput::Whole;
+        if (Gw2Ui::BeginOverlay(winId, panelMin, ImVec2(panelW, barH), whole ? 0 : ImGuiWindowFlags_NoMouseInputs))
         {
+            if (cache.retireMenus)
+            {
+                Gw2Ui::DismissOverlayPopup();
+                cache.retireMenus = false;
+            }
             ImDrawList *dl = ImGui::GetWindowDrawList();
             if (bar.opacity > 0)
             {
@@ -499,6 +552,8 @@ namespace
                 dl->AddLine(ImVec2(panelX, edge == 0 ? winY + barH : winY),
                             ImVec2(panelX + panelW, edge == 0 ? winY + barH : winY), IM_COL32(150, 124, 70, 150), ui);
             }
+            if (whole && bar.interaction != 0)
+                dl->AddRect(panelMin, panelMax, Gw2Ui::Alpha(Gw2Ui::kGold, 155));
             dl->PushClipRect(panelMin, panelMax, true);
 
             const bool shadowOn = bar.textShadowMode != 0;
@@ -507,15 +562,14 @@ namespace
 
             auto drawSeg = [&](Seg &e, float x)
             {
-                ImGui::SetCursorScreenPos(ImVec2(x, winY));
-                ImGui::PushID(e.key.c_str());
-                const bool lclick = ImGui::InvisibleButton("##s", ImVec2(e.w, barH));
-                const bool hov = ImGui::IsItemHovered();
-                const bool rclick = hov && ImGui::IsMouseClicked(ImGuiMouseButton_Right);
-                ImGui::PopID();
+                const ImVec2 a(std::floor(x), winY), b(std::min(panelMax.x, std::floor(x + e.w)), panelMax.y);
+                if (b.x <= panelMin.x || b.x <= a.x || a.x >= panelMax.x)
+                    return;
+                const auto [hov, lclick, rclick] = Gw2Ui::OverlayRegion(e.key.c_str(), a, b, cache.input);
+                dl->PushClipRect(a, b, true);
                 const InfoData::HudText *def = InfoData::FindText(e.key.c_str());
                 const bool needsKey = def && def->domains != 0u && !AccountData::HasKey();
-                const bool clickable = def && (needsKey || def->onClick || def->actions || def->popup);
+                const bool clickable = def && (needsKey || def->onClick || def->actions || def->menuNodes || def->popup);
                 if (hov)
                 {
                     dl->AddRectFilled(ImVec2(x - 3.f * ui, winY + 1.f * ui),
@@ -524,17 +578,17 @@ namespace
                         ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
                 }
 
-                float cx = x;
+                float cx = a.x;
                 if (!e.s.label.empty())
                 {
                     Gw2Ui::LabelDL(dl, ImVec2(cx, winY), ImVec2(cx + 1e4f, winY + barH), e.s.label.c_str(),
                                    Gw2Ui::HAlign::Left, Gw2Ui::VAlign::Middle, IM_COL32(190, 165, 110, 255), shadowOn, nullptr, labelFs,
                                    0.f, -1.f, shadowShape, shadowStrength);
-                    cx += Gw2Ui::MeasureWidth(e.s.label.c_str(), labelFs) + 6.f * ui;
+                    cx += e.labelWidth;
                 }
                 if (e.s.paint)
                 {
-                    const float isz = e.s.paintSize > 0.f ? e.s.paintSize * ui : (barH - 6.f * ui);
+                    const float isz = e.iconWidth;
                     e.s.paint(app, InfoData::HudOpts{&e.opts}, dl, ImVec2(cx + isz * 0.5f, winY + barH * 0.5f), isz);
                 }
                 else
@@ -549,13 +603,14 @@ namespace
                         const float is = fsPx + 2.f * ui;
                         dl->AddImage((ImTextureID)icon, ImVec2(cx, winY + (barH - is) * 0.5f),
                                      ImVec2(cx + is, winY + (barH + is) * 0.5f));
-                        cx += is + 4.f * ui;
                     }
+                    cx += e.iconWidth;
                     Gw2Ui::LabelDL(dl, ImVec2(cx, winY), ImVec2(cx + 1e4f, winY + barH), e.s.value.c_str(),
                                    Gw2Ui::HAlign::Left, Gw2Ui::VAlign::Middle, e.s.color, shadowOn, nullptr, fs,
                                    0.f, -1.f, shadowShape, shadowStrength);
                 }
 
+                dl->PopClipRect();
                 if (hov)
                 {
                     if (needsKey)
@@ -640,7 +695,7 @@ namespace
                 drawZone(cache.zones[2], panelX + panelW - margin - groupW(cache.zones[2]));
             dl->PopClipRect();
 
-            if (g_menuReq == MenuKind::None && ImGui::IsWindowHovered() && !ImGui::IsAnyItemHovered() &&
+            if (whole && g_menuReq == MenuKind::None && ImGui::IsWindowHovered() && !ImGui::IsAnyItemHovered() &&
                 ImGui::IsMouseClicked(ImGuiMouseButton_Right))
             {
                 g_menuReq = MenuKind::Bar;
@@ -907,6 +962,12 @@ namespace
         if (Gw2Ui::Checkbox("Enable this bar", &bar.enabled))
             mark();
 
+        Gw2Ui::Label("Mouse interaction");
+        place();
+        if (Gw2Ui::Dropdown("##interaction", kInteractionNames, 3, &bar.interaction, 220.f))
+            mark();
+        SettingsParagraph("Click through gaps keeps all data text and icons interactive. Full click-through lets the game receive input everywhere on this bar.", Gw2Ui::kTextDim);
+
         Gw2Ui::Label("Dock edge");
         place();
         if (Gw2Ui::Dropdown("##edge", kEdgeNames, 2, &bar.edge, 180.f))
@@ -1055,12 +1116,31 @@ void InfoPanel::ResetInteraction()
         HideBar(i);
 }
 
+// Native map input is sampled before ImGui resolves this frame's modifier change.
+bool InfoPanel::OverridesPointer(const Config &cfg)
+{
+    if (!cfg.infoEnabled || !NexusLink || !NexusLink->IsGameplay || !OverrideHeld(cfg))
+        return false;
+    const ImVec2 p = ImGui::GetMousePos();
+    for (int i = 0; i < kBarCount; ++i)
+    {
+        const auto &bar = cfg.infoBars[i];
+        if (!bar.interaction || !g_cache[i].any || !Visible(bar))
+            continue;
+        const auto [x, y, w, h] = Bounds(bar);
+        if (p.x >= x && p.x < x + w && p.y >= y && p.y < y + h)
+            return true;
+    }
+    return false;
+}
+
 void InfoPanel::Render(App &app)
 {
     if (!app.config.infoEnabled)
         return ResetInteraction();
+    const bool held = OverrideHeld(app.config);
     for (int i = 0; i < kBarCount; ++i)
-        RenderBar(app, i, app.config.infoBars[i]);
+        RenderBar(app, i, app.config.infoBars[i], held);
 }
 
 void InfoPanel::DrawSettings(App &app, const char *page)
@@ -1072,10 +1152,9 @@ void InfoPanel::DrawSettings(App &app, const char *page)
                              "The Info Panel can show up to five independent data-text bars. The master toggle is shared by the profile; "
                              "each bar has its own placement, text size, and data-text layout. Existing profiles migrate into Bar 1.");
 
+    DrawSettingSection(app, SEC_INFO);
     Gw2Ui::Label("Bar selector", IM_COL32(190, 178, 150, 255), false, nullptr, SettingsText::Header);
     Gw2Ui::BeginCard("info-bar-selector");
-    if (Gw2Ui::Checkbox("Enable Info Panel", &cfg.infoEnabled))
-        app.settingsDirty = true;
     DrawBarSelector();
     SettingsParagraph("Bars 2-5 start disabled and empty. Select a bar here before editing placement or data-text options.",
                       IM_COL32(168, 158, 136, 255));

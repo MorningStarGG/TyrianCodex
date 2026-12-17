@@ -26,7 +26,7 @@ namespace ChatLink
         return out;
     }
 
-    // A [type byte][4-byte little-endian id] link (the item/recipe family). type 0x02 = item, 0x09 = recipe.
+    // Most links encode a type byte and a little-endian id. Items also carry a quantity.
     inline std::string Encode(unsigned char type, int id)
     {
         if (id <= 0) return {};
@@ -35,6 +35,11 @@ namespace ChatLink
             type, (unsigned char)(u & 0xFF), (unsigned char)((u >> 8) & 0xFF),
             (unsigned char)((u >> 16) & 0xFF), (unsigned char)((u >> 24) & 0xFF)
         };
+        if (type == 0x02)
+        {
+            const unsigned char item[] = {type, 1, b[1], b[2], b[3], b[4]};
+            return "[&" + Base64(item, sizeof(item)) + "]";
+        }
         return "[&" + Base64(b, 5) + "]";
     }
 
